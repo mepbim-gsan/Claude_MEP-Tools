@@ -252,48 +252,58 @@ function newSpace(o){
 }
 
 function sample(){
+  // 参考: 旧版 ventilation-node_v2 のサンプル（3系統）
+  //  1F: OAG-101→SF-101→会議室(900)・事務室A(1200)→DG→廊下→UC→トイレ→EF-101→EAG-101
+  //  2F: OAG-201→HEX-201(500)→会議室B(250)・会議室C(250)→HEX-201 RA→EA→EAG-201
+  //  3F: OAG-301→OHU-301(2100)→事務室1・事務室2(1050)→PASS→廊下→EF-301(1600)・EF-302→EAG-301
+  //               →HEX-301(1050)→事務室3(1050)→HEX-301 RA→EA→EAG-301
   S={spaces:[],nodes:[],wires:[],settings:defaultSettings(),seq:0};
-  const sp=(no,name,level,area,ch,occ)=>{const s=newSpace({no,name,level,area,ch,fh:4.0,occ});S.spaces.push(s);return s;};
-  const off=sp('101','事務室','1F',120,2.7,true);
-  const mtg=sp('102','会議室','1F',40,2.7,true);
-  const wc =sp('103','便所','1F',15,2.5,false);
-  const pan=sp('104','給湯室','1F',8,2.5,false);
-  const cor=sp('105','廊下','1F',30,2.5,false);
-  const off2=sp('201','事務室','2F',150,2.7,true);
-  const wc2=sp('203','便所','2F',15,2.5,false);
-  mtg.items[1].method='person'; mtg.items[1].p={persons:20,unit:20};
-  wc.items[0].p.n=10; wc.items.push(newItem({name:'局所換気',dir:'E',method:'direct',p:{q:150}}));
-  wc2.items[0].p.n=10;
-  pan.items[0]=newItem({name:'火気使用室',dir:'E',method:'fire',p:{nf:40,K:0.93,Q:5}});
-  cor.items=[];
-  off2.items[1].design=650;
-  const N=(kind,x,y,level,ref)=>{const n={id:nid(),kind,x,y,level,ref:ref||null,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''};if(kind!=='space')n.tag=nextTag(kind,level,n);S.nodes.push(n);return n;};
-  const oag1=N('OAG',20,40,'1F'), hex1=N('HEX',240,40,'1F');
-  const nOff=N('space',520,30,'1F',off.id), nMtg=N('space',520,170,'1F',mtg.id);
-  const nCor=N('space',780,120,'1F',cor.id), nWc=N('space',1020,90,'1F',wc.id), nPan=N('space',520,320,'1F',pan.id);
-  const ef1=N('EF',1260,60,'1F'), ef2=N('EF',1260,190,'1F'), ef3=N('EF',780,320,'1F');
-  const eag1=N('EAG',1480,40,'1F'), eag2=N('EAG',1480,190,'1F');
-  oag1.lw=600; oag1.lh=400; eag1.lw=600; eag1.lh=400; eag2.lw=300;eag2.lh=300;
-  const oag2=N('OAG',20,460,'2F'), ahu=N('AHU',240,460,'2F'), nOff2=N('space',520,460,'2F',off2.id), nWc2=N('space',780,560,'2F',wc2.id);
-  const ef4=N('EF',1020,560,'2F'), eag4=N('EAG',1260,560,'2F'), eag5=N('EAG',780,430,'2F');
-  const vc1=N('VC',1020,320,'1F'); vc1.ld=150;
-  ahu.oa=400; oag2.lw=500; oag2.lh=400; eag4.lw=250; eag4.lh=250; eag5.lw=300;eag5.lh=300;
+  const sp=(no,name,level,area,occ,items)=>{const s=newSpace({no,name,level,area,ch:2.6,occ}); s.items=items.map(t=>{const it=newItem(t); it.design=t.design??''; return it;}); S.spaces.push(s); return s;};
+  const SA=(n,d)=>({name:'給気',dir:'S',method:'ach',p:{n},design:d});
+  const EA=(name,d)=>({name,dir:'E',method:'direct',p:{q:d}});
+  const s1K=sp('101','会議室','1F',60,true,[SA(6,900)]);
+  const s1J=sp('102','事務室A','1F',120,true,[SA(4,1200)]);
+  const s1R=sp('103','廊下','1F',60,false,[]);
+  const s1T=sp('104','トイレ','1F',20,false,[{name:'排気',dir:'E',method:'ach',p:{n:3},design:2100}]);
+  const s2B=sp('201','会議室B','2F',40,true,[SA(3,250),EA('還気',250)]);
+  const s2C=sp('202','会議室C','2F',40,true,[SA(3,250),EA('還気',250)]);
+  const s3J1=sp('301','事務室1','3F',100,true,[SA(4,1050)]);
+  const s3J2=sp('302','事務室2','3F',100,true,[SA(4,1050)]);
+  const s3J3=sp('303','事務室3','3F',100,true,[SA(4,1050),EA('還気',1050)]);
+  const s3R=sp('304','廊下','3F',80,false,[EA('排気1',1600),EA('排気2',500)]);
+  const N=(kind,tag,x,y,level,o)=>{const n={id:nid(),kind,x,y,level,ref:null,tag,q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:'',...(o||{})}; S.nodes.push(n); return n;};
+  const SP=(s,x,y)=>{const n={id:nid(),kind:'space',x,y,level:s.level,ref:s.id,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''}; S.nodes.push(n); return n;};
   const W=(a,ap,b,bp,route)=>S.wires.push({id:nid(),from:{n:a.id,p:ap},to:{n:b.id,p:bp},route:route||'duct'});
-  W(oag1,'OA',hex1,'OA'); W(hex1,'SA',nOff,'i:'+off.items[1].id); W(hex1,'SA',nMtg,'i:'+mtg.items[1].id);
-  W(nOff,'i:'+off.items[0].id,hex1,'RA'); W(nMtg,'i:'+mtg.items[0].id,hex1,'RA'); W(hex1,'EA',eag1,'EA');
-  W(nOff,'tout',nCor,'tin','uc'); W(nMtg,'tout',nCor,'tin','dg'); W(nCor,'tout',nWc,'tin','uc');
-  W(nWc,'i:'+wc.items[0].id,ef1,'EA'); W(ef1,'EA',eag1,'EA'); W(nWc,'i:'+wc.items[1].id,ef2,'EA'); W(ef2,'EA',eag2,'EA');
-  W(nPan,'i:'+pan.items[0].id,ef3,'EA'); W(ef3,'EA',vc1,'EA');
-  W(oag2,'OA',ahu,'OA'); W(ahu,'SA',nOff2,'i:'+off2.items[1].id); W(nOff2,'i:'+off2.items[0].id,ahu,'RA'); W(ahu,'EA',eag5,'EA');
-  W(nOff2,'tout',nWc2,'tin','uc'); W(nWc2,'i:'+wc2.items[0].id,ef4,'EA'); W(ef4,'EA',eag4,'EA');
-  undoStack=[]; redoStack=[]; ui.spSel=off.id; ui.sel=null;
+  const it=(s,i)=>'i:'+s.items[i].id;
+  // 1F
+  const oag1=N('OAG','OAG-101',20,40,'1F',{lw:1200,lh:600}), sf1=N('SF','SF-101',240,40,'1F');
+  const n1K=SP(s1K,480,20), n1J=SP(s1J,480,120), n1R=SP(s1R,720,70), n1T=SP(s1T,960,70);
+  const ef1=N('EF','EF-101',1200,60,'1F'), eag1=N('EAG','EAG-101',1440,40,'1F',{lw:1200,lh:600});
+  W(oag1,'OA',sf1,'OA'); W(sf1,'SA',n1K,it(s1K,0)); W(sf1,'SA',n1J,it(s1J,0));
+  W(n1K,'tout',n1R,'tin','dg'); W(n1J,'tout',n1R,'tin','dg'); W(n1R,'tout',n1T,'tin','uc');
+  W(n1T,it(s1T,0),ef1,'EA'); W(ef1,'EA',eag1,'EA');
+  // 2F
+  const oag2=N('OAG','OAG-201',20,300,'2F',{lw:1200,lh:600}), hex2=N('HEX','HEX-201',240,300,'2F',{q:500});
+  const n2B=SP(s2B,480,280), n2C=SP(s2C,480,380), eag2=N('EAG','EAG-201',720,300,'2F',{lw:600,lh:600});
+  W(oag2,'OA',hex2,'OA'); W(hex2,'SA',n2B,it(s2B,0)); W(hex2,'SA',n2C,it(s2C,0));
+  W(n2B,it(s2B,1),hex2,'RA'); W(n2C,it(s2C,1),hex2,'RA'); W(hex2,'EA',eag2,'EA');
+  // 3F
+  const oag3=N('OAG','OAG-301',20,600,'3F',{lw:1200,lh:600}), ohu3=N('OAC','OHU-301',240,540,'3F',{q:2100});
+  const n3J1=SP(s3J1,480,520), n3J2=SP(s3J2,480,620), n3R=SP(s3R,720,560);
+  const ef3=N('EF','EF-301',960,540,'3F',{q:1600}), ef3b=N('EF','EF-302',960,640,'3F'), eag3=N('EAG','EAG-301',1200,600,'3F',{lw:1200,lh:600});
+  const hex3=N('HEX','HEX-301',240,740,'3F',{q:1050}), n3J3=SP(s3J3,480,740);
+  W(oag3,'OA',ohu3,'OA'); W(ohu3,'SA',n3J1,it(s3J1,0)); W(ohu3,'SA',n3J2,it(s3J2,0));
+  W(n3J1,'tout',n3R,'tin','pass'); W(n3J2,'tout',n3R,'tin','pass');
+  W(n3R,it(s3R,0),ef3,'EA'); W(n3R,it(s3R,1),ef3b,'EA'); W(ef3,'EA',eag3,'EA'); W(ef3b,'EA',eag3,'EA');
+  W(oag3,'OA',hex3,'OA'); W(hex3,'SA',n3J3,it(s3J3,0)); W(n3J3,it(s3J3,1),hex3,'RA'); W(hex3,'EA',eag3,'EA');
+  undoStack=[]; redoStack=[]; ui.spSel=s1K.id; ui.sel=null;
 }
 
 // ===================== 保存 / Undo =====================
 function snap(){ undoStack.push(JSON.stringify(S)); if(undoStack.length>100) undoStack.shift(); redoStack=[]; }
 function undo(){ if(!undoStack.length) return; redoStack.push(JSON.stringify(S)); S=JSON.parse(undoStack.pop()); ui.sel=null; renderAll(); }
 function redo(){ if(!redoStack.length) return; undoStack.push(JSON.stringify(S)); S=JSON.parse(redoStack.pop()); ui.sel=null; renderAll(); }
-function autosave(){ try{ localStorage.setItem('airflow-mock', JSON.stringify(S)); }catch(e){} }
+function autosave(){ try{ localStorage.setItem('airflow-mock-v2', JSON.stringify(S)); }catch(e){} }
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),1800); }
 function download(name, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); }
 
@@ -928,7 +938,7 @@ function bindSettings(){
 // ===================== modal / 起動 =====================
 function modal(title,body,onOk){ $('m-title').textContent=title; $('m-body').innerHTML=body; $('modal').classList.add('on'); $('m-ok').onclick=()=>{ $('modal').classList.remove('on'); onOk&&onOk(); }; $('m-cancel').onclick=()=>$('modal').classList.remove('on'); }
 function init(){
-  let saved=null; try{ saved=localStorage.getItem('airflow-mock'); }catch(e){}
+  let saved=null; try{ saved=localStorage.getItem('airflow-mock-v2'); }catch(e){}
   if(saved){ try{ S=JSON.parse(saved); }catch(e){ sample(); } } else sample();
   ensureSettings();
   document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setView(b.dataset.v));
