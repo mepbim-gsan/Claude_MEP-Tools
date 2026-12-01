@@ -18,6 +18,7 @@ button:hover{border-color:var(--accent);color:var(--accent)}
 button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
 input,select{font:inherit;border:1px solid var(--border);border-radius:3px;padding:2px 4px;background:#fff;min-width:0}
 input.num{text-align:right;width:70px}
+input.auto{color:var(--dim);font-style:italic}
 #app{display:flex;flex-direction:column;height:100%}
 #top{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#1f2933;color:#fff;flex-wrap:wrap}
 #top h1{font-size:15px;margin:0 10px 0 0}
@@ -462,12 +463,12 @@ function renderSpaces(){
 function renderSpaceDetail(){
   const s=spaceById(ui.spSel), el=$('sp-detail');
   if(!s){ el.innerHTML='<h2>SPACE 詳細</h2><div class="msg dim">Space を選択してください</div>'; return; }
-  const n=nodeOfSpace(s.id);
+  const n=nodeOfSpace(s.id), autoVol=s.vol===''||s.vol==null;
   const f=(k,lab,cls)=>`<label>${lab}</label><input data-f="${k}" value="${esc(s[k])}" class="${cls||''}">`;
   let h=`<h2>SPACE 詳細 <span class="sp"></span><button id="b-sp-del">削除</button></h2>
     <div class="kv">${f('no','番号')}${f('name','室名')}${f('level','階')}<label>居室</label><span><input type="checkbox" data-f="occ" ${s.occ?'checked':''}></span>
-    ${f('area','面積 m²','num')}${f('ch','天井高 m','num')}${f('fh','階高 m','num')}${f('vol','容積 m³','num')}</div>
-    <div class="msg dim">容積が空欄の場合は 面積×天井高（${(num(s.area)*num(s.ch)).toFixed(1)} m³）</div>
+    ${f('area','面積 m²','num')}${f('ch','天井高 m','num')}${f('fh','階高 m','num')}
+    <label>容積 m³</label><span style="display:flex;gap:3px;align-items:center"><input data-f="vol" class="num ${autoVol?'auto':''}" value="${autoVol?(num(s.area)*num(s.ch)).toFixed(1):esc(s.vol)}" title="${autoVol?'自動: 面積×天井高':'手入力'}">${autoVol?'<span class="dim" style="font-size:11px">自動</span>':'<button id="b-vol-auto" title="自動計算に戻す" style="padding:0 5px">↺</button>'}</span></div>
     <h2>換気項目<span class="sp"></span><button id="b-it-def">既定セット適用</button><button id="b-it-add">＋ 項目</button></h2>
     <div class="scroll"><table class="t items"><thead><tr><th>名称</th><th>区分</th><th>算定方法</th><th>算定パラメータ</th><th class="r">必要</th><th class="r">設計</th><th>接続</th><th></th></tr></thead><tbody>`;
   s.items.forEach(it=>{
@@ -504,6 +505,7 @@ function bindSpaces(){
   });
   det.addEventListener('click',e=>{
     const s=spaceById(ui.spSel); if(!s) return; const t=e.target;
+    if(t.id==='b-vol-auto'){ snap(); s.vol=''; renderAll(); }
     if(t.id==='b-it-add'){ snap(); s.items.push(newItem({name:'新規項目',dir:'E',method:'direct',p:{}})); renderAll(); }
     if(t.id==='b-it-def'){ if(!confirm('換気項目を既定セットで置き換えます（接続も解除）')) return; snap(); s.items.forEach(it=>S.wires=S.wires.filter(w=>w.to.p!=='i:'+it.id&&w.from.p!=='i:'+it.id)); s.items=(s.occ?S.settings.defaults.occ:S.settings.defaults.non).map(newItem); renderAll(); }
     if(t.dataset.del){ snap(); const id=+t.dataset.del; s.items=s.items.filter(i=>i.id!==id); S.wires=S.wires.filter(w=>w.to.p!=='i:'+id&&w.from.p!=='i:'+id); renderAll(); }
