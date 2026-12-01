@@ -162,7 +162,7 @@ table.t tbody tr:hover td{background:#f5f8ff;cursor:pointer}
   <!-- LISTS -->
   <div class="view" id="v-lists">
     <div class="pane"><h2>EQUIPMENT 機器リスト<span class="sp"></span><button id="b-renum">一括付番…</button></h2><div id="ls-eq"></div></div>
-    <div class="pane"><h2>LOUVER ガラリリスト</h2><div id="ls-lv"></div></div>
+    <div class="pane"><h2>LOUVER ガラリ・ベントキャップ・ウェザーカバー リスト</h2><div id="ls-lv"></div></div>
   </div>
 
   <!-- SETTINGS -->
@@ -184,7 +184,29 @@ const EQ = {
   AHU:{label:'AHU',            ins:['OA','RA'], outs:['SA','EA'], color:'#1e40af', main:'SA'},
   OAG:{label:'給気ガラリ',      ins:[],          outs:['OA'],      color:'#0891b2', main:'OA', louver:true},
   EAG:{label:'排気ガラリ',      ins:['EA'],      outs:[],          color:'#9a3412', main:'EA', louver:true},
+  VC :{label:'ベントキャップ',   ins:['EA'],      outs:[],          color:'#57534e', main:'EA', louver:true, round:true, bidir:true},
+  WC :{label:'ウェザーカバー',   ins:['EA'],      outs:[],          color:'#44403c', main:'EA', louver:true, round:true, bidir:true},
 };
+const TERM_DEF = {OAG:{or:40,vmax:2.5}, EAG:{or:40,vmax:3.5}, VC:{or:100,vmax:5.0}, WC:{or:100,vmax:5.0}};
+function eqDef(n){
+  const d=EQ[n.kind];
+  if(d.bidir&&n.dir==='S') return {...d, ins:[], outs:['OA'], main:'OA'};
+  return d;
+}
+function termInfo(n,Q){
+  const d=EQ[n.kind], t=S.settings.term[n.kind]||TERM_DEF[n.kind];
+  const g = d.round? Math.PI*Math.pow(num(n.ld)/2000,2) : num(n.lw)/1000*num(n.lh)/1000;
+  const area=g*num(t.or)/100;
+  const size = d.round? (num(n.ld)?`φ${num(n.ld)}`:'—') : (num(n.lw)&&num(n.lh)?`${num(n.lw)}×${num(n.lh)}`:'—');
+  const vel = area>0&&Q>0? Q/3600/area : null;
+  return {size, or:num(t.or), vmax:num(t.vmax), vel, over: vel!=null&&vel>num(t.vmax)};
+}
+function mapOf(kind){ return S.settings.fam[kind]||{family:'',type:''}; }
+function ensureSettings(){
+  const st=S.settings;
+  st.term=st.term||{};
+  Object.keys(EQ).forEach(k=>{ if(!st.prefix[k]) st.prefix[k]=k; if(!st.fam[k]) st.fam[k]={family:'',type:''}; if(TERM_DEF[k]&&!st.term[k]) st.term[k]={...TERM_DEF[k]}; });
+}
 const AIR_COLOR = {OA:'var(--oa)',SA:'var(--sa)',RA:'var(--ra)',EA:'var(--ea)',TR:'var(--tr)'};
 const AIR_LABEL = {OA:'外気 OA',SA:'給気 SA',RA:'還気 RA',EA:'排気 EA',TR:'室間移動'};
 const ROUTES = {
@@ -213,8 +235,9 @@ const nid = ()=>++S.seq;
 function defaultSettings(){
   const prefix={}, fam={};
   Object.keys(EQ).forEach(k=>{prefix[k]=k; fam[k]={family:'',type:''};});
+  const term={}; Object.keys(TERM_DEF).forEach(k=>term[k]={...TERM_DEF[k]});
   return {
-    prefix, fam, numbering:{withLevel:false, digits:1},
+    prefix, fam, term, numbering:{withLevel:false, digits:1},
     defaults:{
       occ:[{name:'24時間換気',dir:'E',method:'ach',p:{n:0.5}},{name:'居室換気',dir:'S',method:'density',p:{apm:5,unit:20}}],
       non:[{name:'換気',dir:'E',method:'ach',p:{n:5}}],
@@ -244,22 +267,23 @@ function sample(){
   pan.items[0]=newItem({name:'火気使用室',dir:'E',method:'fire',p:{nf:40,K:0.93,Q:5}});
   cor.items=[];
   off2.items[1].design=650;
-  const N=(kind,x,y,level,ref)=>{const n={id:nid(),kind,x,y,level,ref:ref||null,tag:'',q:'',oa:'',lw:'',lh:'',lor:40,lvmax:kind==='OAG'?2.5:3.5,fam:null,note:''};if(kind!=='space')n.tag=nextTag(kind,level,n);S.nodes.push(n);return n;};
+  const N=(kind,x,y,level,ref)=>{const n={id:nid(),kind,x,y,level,ref:ref||null,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''};if(kind!=='space')n.tag=nextTag(kind,level,n);S.nodes.push(n);return n;};
   const oag1=N('OAG',20,40,'1F'), hex1=N('HEX',240,40,'1F');
   const nOff=N('space',520,30,'1F',off.id), nMtg=N('space',520,170,'1F',mtg.id);
   const nCor=N('space',780,120,'1F',cor.id), nWc=N('space',1020,90,'1F',wc.id), nPan=N('space',520,320,'1F',pan.id);
   const ef1=N('EF',1260,60,'1F'), ef2=N('EF',1260,190,'1F'), ef3=N('EF',780,320,'1F');
-  const eag1=N('EAG',1480,40,'1F'), eag2=N('EAG',1480,190,'1F'), eag3=N('EAG',1020,320,'1F');
-  oag1.lw=600; oag1.lh=400; eag1.lw=600; eag1.lh=400; eag2.lw=300;eag2.lh=300; eag3.lw=250;eag3.lh=250;
+  const eag1=N('EAG',1480,40,'1F'), eag2=N('EAG',1480,190,'1F');
+  oag1.lw=600; oag1.lh=400; eag1.lw=600; eag1.lh=400; eag2.lw=300;eag2.lh=300;
   const oag2=N('OAG',20,460,'2F'), ahu=N('AHU',240,460,'2F'), nOff2=N('space',520,460,'2F',off2.id), nWc2=N('space',780,560,'2F',wc2.id);
   const ef4=N('EF',1020,560,'2F'), eag4=N('EAG',1260,560,'2F'), eag5=N('EAG',780,430,'2F');
+  const vc1=N('VC',1020,320,'1F'); vc1.ld=150;
   ahu.oa=400; oag2.lw=500; oag2.lh=400; eag4.lw=250; eag4.lh=250; eag5.lw=300;eag5.lh=300;
   const W=(a,ap,b,bp,route)=>S.wires.push({id:nid(),from:{n:a.id,p:ap},to:{n:b.id,p:bp},route:route||'duct'});
   W(oag1,'OA',hex1,'OA'); W(hex1,'SA',nOff,'i:'+off.items[1].id); W(hex1,'SA',nMtg,'i:'+mtg.items[1].id);
   W(nOff,'i:'+off.items[0].id,hex1,'RA'); W(nMtg,'i:'+mtg.items[0].id,hex1,'RA'); W(hex1,'EA',eag1,'EA');
   W(nOff,'tout',nCor,'tin','uc'); W(nMtg,'tout',nCor,'tin','dg'); W(nCor,'tout',nWc,'tin','uc');
   W(nWc,'i:'+wc.items[0].id,ef1,'EA'); W(ef1,'EA',eag1,'EA'); W(nWc,'i:'+wc.items[1].id,ef2,'EA'); W(ef2,'EA',eag2,'EA');
-  W(nPan,'i:'+pan.items[0].id,ef3,'EA'); W(ef3,'EA',eag3,'EA');
+  W(nPan,'i:'+pan.items[0].id,ef3,'EA'); W(ef3,'EA',vc1,'EA');
   W(oag2,'OA',ahu,'OA'); W(ahu,'SA',nOff2,'i:'+off2.items[1].id); W(nOff2,'i:'+off2.items[0].id,ahu,'RA'); W(ahu,'EA',eag5,'EA');
   W(nOff2,'tout',nWc2,'tin','uc'); W(nWc2,'i:'+wc2.items[0].id,ef4,'EA'); W(ef4,'EA',eag4,'EA');
   undoStack=[]; redoStack=[]; ui.spSel=off.id; ui.sel=null;
@@ -311,7 +335,7 @@ function ports(n){
       outs:[...s.items.filter(i=>i.dir==='E').map(i=>({key:'i:'+i.id,label:i.name,air:'EA',item:i})),{key:'tout',label:'移動 out',air:'TR'}],
     };
   }
-  const d=EQ[n.kind];
+  const d=eqDef(n);
   return {ins:d.ins.map(k=>({key:k,label:k,air:k})), outs:d.outs.map(k=>({key:k,label:k,air:k}))};
 }
 function wireAir(w){
@@ -379,7 +403,7 @@ function calc(){
       if(Math.abs(bal)>0.5) r.info=bal>0?`正圧 +${Math.round(bal)}`:`負圧 ${Math.round(bal)}`;
       s.items.forEach(it=>{ if(it.design!==''&&it.design!=null && num(it.design)<itemReq(s,it)-0.5) r.warns.push(it.name+' 不足'); });
     } else {
-      const d=EQ[n.kind];
+      const d=eqDef(n);
       const mainV = d.outs.includes(d.main)? r.pout[d.main] : r.pin[d.main];
       r.main=mainV;
       if(n.kind==='AHU'){
@@ -390,9 +414,9 @@ function calc(){
       }
       if(n.q!==''&&n.q!=null&&Math.abs(num(n.q)-mainV)>0.5) r.warns.push(`指定 ${Math.round(num(n.q))} ≠ 計算 ${Math.round(mainV)}`);
       if(d.louver){
-        const area=num(n.lw)/1000*num(n.lh)/1000*num(n.lor)/100;
-        r.vel = area>0? mainV/3600/area : null;
-        if(r.vel!=null && r.vel>num(n.lvmax)) r.warns.push(`面風速超過 ${r.vel.toFixed(2)}m/s`);
+        r.term=termInfo(n,mainV); r.vel=r.term.vel;
+        if(r.term.over) r.warns.push(`面風速超過 ${r.vel.toFixed(2)} > ${r.term.vmax}m/s`);
+        if(r.term.size==='—') r.warns.push('サイズ未入力');
       }
       if(!S.wires.some(w=>w.from.n===n.id||w.to.n===n.id)) r.warns.push('未接続');
     }
@@ -572,7 +596,7 @@ function buildPrint(){
 
 // ===================== AIRFLOW =====================
 
-function nodeH(n){ const p=ports(n); return HDR+Math.max(p.ins.length,p.outs.length,1)*ROW+FOOT; }
+function nodeH(n){ const p=ports(n); return HDR+Math.max(p.ins.length,p.outs.length,1)*ROW+(n.kind!=='space'&&EQ[n.kind].louver?2*ROW:0)+FOOT; }
 function portPos(n,key,side){
   const p=ports(n), arr=side==='in'?p.ins:p.outs, i=arr.findIndex(q=>q.key===key);
   return {x:n.x+(side==='in'?0:NODE_W), y:n.y+HDR+i*ROW+ROW/2};
@@ -616,7 +640,7 @@ function drawCanvas(){
     const r=res.get(n.id)||{pin:{},pout:{},warns:[]}, P=ports(n), H=nodeH(n), col=nodeColor(n);
     const sel=ui.sel&&ui.sel.t==='n'&&ui.sel.id===n.id;
     h+=`<g data-n="${n.id}" transform="translate(${n.x},${n.y})">
-      <rect width="${NODE_W}" height="${H}" rx="5" fill="#fff" stroke="${sel?'var(--sel)':r.warns.length?'var(--warn)':'#94a3b8'}" stroke-width="${sel?2.5:1.2}"/>
+      <rect width="${NODE_W}" height="${H}" rx="5" fill="${r.term&&r.term.over?'#fef2f2':'#fff'}" stroke="${sel?'var(--sel)':r.term&&r.term.over?'var(--err)':r.warns.length?'var(--warn)':'#94a3b8'}" stroke-width="${sel?2.5:r.term&&r.term.over?2:1.2}"/>
       <path d="M0,5 a5,5 0 0 1 5,-5 h${NODE_W-10} a5,5 0 0 1 5,5 v${HDR-5} h-${NODE_W} z" fill="${col}"/>
       <text x="7" y="15" fill="#fff" font-size="11.5" font-weight="600">${esc(nodeTitle(n))}</text>
       <text x="${NODE_W-6}" y="15" fill="#fff" font-size="10" text-anchor="end" opacity=".85">${n.kind==='space'?'':n.kind+' · '}${esc(n.level)}</text>`;
@@ -628,9 +652,13 @@ function drawCanvas(){
       h+=`<text x="${NODE_W-9}" y="${y+3.5}" font-size="10" text-anchor="end" fill="#334155">${esc(p.label)}</text>
           <text x="${NODE_W/2+4}" y="${y+3.5}" font-size="10" font-family="var(--mono)" fill="${AIR_COLOR[p.air]}">${fq(r.pout[p.key])}</text>
           <circle data-port="out" data-key="${esc(p.key)}" cx="${NODE_W}" cy="${y}" r="5" fill="${AIR_COLOR[p.air]}" stroke="#fff" stroke-width="1.5" style="cursor:crosshair"/>`; });
+    if(r.term){ const y0=HDR+Math.max(P.ins.length,P.outs.length,1)*ROW, t=r.term;
+      h+=`<line x1="0" x2="${NODE_W}" y1="${y0}" y2="${y0}" stroke="#e2e8f0"/>
+        <text x="9" y="${y0+12}" font-size="10" fill="#64748b">サイズ</text><text x="${NODE_W-9}" y="${y0+12}" font-size="10.5" text-anchor="end" font-family="var(--mono)" fill="#334155">${esc(t.size)}${t.size!=='—'?' mm':''}</text>
+        <text x="9" y="${y0+ROW+12}" font-size="10" fill="#64748b">面風速</text><text x="${NODE_W-9}" y="${y0+ROW+12}" font-size="10.5" font-weight="600" text-anchor="end" font-family="var(--mono)" fill="${t.vel==null?'#94a3b8':t.over?'var(--err)':'var(--ok)'}">${t.over?'⚠ ':''}${t.vel!=null?t.vel.toFixed(2):'—'} / ${t.vmax} m/s</text>`; }
     let foot='';
     if(n.kind==='space') foot=`給 ${fq(r.S)} / 排 ${fq(r.E)}${r.info?'  '+r.info:''}`;
-    else if(EQ[n.kind].louver) foot=`${fq(r.main)} m³/h${r.vel!=null?'  '+r.vel.toFixed(2)+'m/s':''}`;
+    else if(EQ[n.kind].louver) foot=`${EQ[n.kind].label}${EQ[n.kind].bidir?(n.dir==='S'?'(給気)':'(排気)'):''} ${fq(r.main)} m³/h`;
     else foot=`${EQ[n.kind].label} ${fq(r.main)} m³/h`;
     h+=`<line x1="0" x2="${NODE_W}" y1="${H-FOOT}" y2="${H-FOOT}" stroke="#e2e8f0"/>
       <text x="7" y="${H-6}" font-size="10" fill="${r.warns.length?'var(--warn)':'#64748b'}">${r.warns.length?'⚠ ':''}${esc(foot)}</text>
@@ -686,7 +714,7 @@ function renderProp(){
       <div class="pf"><button class="full" data-act="goto">SPACES で開く</button><button class="full" data-act="del">キャンバスから削除</button></div>`;
     return;
   }
-  const d=EQ[n.kind], fm=n.fam||S.settings.fam[n.kind]||{};
+  const d=eqDef(n), fm=mapOf(n.kind), t=r.term;
   const inp=(k,lab,u)=>`<label>${lab}</label><span><input data-n="${k}" value="${esc(n[k])}" class="num" style="width:90px"> ${u||''}</span>`;
   el.innerHTML=`<h3>${d.label}</h3><div class="pf">
     <label>記号</label><span><input data-n="tag" value="${esc(n.tag)}" style="width:110px"> <button data-act="tag" title="自動提案">↻</button></span>
@@ -696,9 +724,13 @@ function renderProp(){
     ${Object.entries(r.pout).map(([k,v])=>`<label class="dim">out ${k}</label><span>${fq(v)}</span>`).join('')}
     ${n.kind==='AHU'?inp('oa','OA量','m³/h'):''}
     ${d.louver?'':inp('q','指定風量','m³/h')}
-    ${d.louver?inp('lw','W','mm')+inp('lh','H','mm')+inp('lor','開口率','%')+inp('lvmax','許容面風速','m/s')+`<label>面風速</label><span>${r.vel!=null?r.vel.toFixed(2)+' m/s':'—'}</span>`:''}
-    <label>Family</label><span><input data-fam="family" value="${esc(fm.family)}" placeholder="既定" style="width:140px"></span>
-    <label>Type</label><span><input data-fam="type" value="${esc(fm.type)}" placeholder="既定" style="width:140px"></span>
+    ${d.bidir?`<label>給気/排気</label><select data-n="dir"><option value="S" ${n.dir==='S'?'selected':''}>給気（OA）</option><option value="E" ${n.dir!=='S'?'selected':''}>排気（EA）</option></select>`:''}
+    ${d.louver?(d.round?inp('ld','φ','mm'):inp('lw','W','mm')+inp('lh','H','mm'))
+      +`<label>開口率</label><span class="dim">${t.or} %（種別設定）</span><label>許容面風速</label><span class="dim">${t.vmax} m/s（種別設定）</span>
+      <label>面風速</label><span class="${t.vel==null?'dim':t.over?'err':'ok'}" style="font-weight:600">${t.over?'⚠ ':''}${t.vel!=null?t.vel.toFixed(2)+' m/s':'—'}</span>`:''}
+    <label>Family</label><span class="dim">${esc(fm.family||'未設定')}</span>
+    <label>Type</label><span class="dim">${esc(fm.type||'未設定')}</span>
+    <span class="full dim" style="font-size:11px">Family/Type は種別ごとに SETTINGS で設定</span>
     <label>備考</label><span><input data-n="note" value="${esc(n.note)}" style="width:140px"></span>
     <button class="full" data-act="del">削除</button></div>${warns}`;
 }
@@ -721,7 +753,7 @@ function bindFlow(){
     e.preventDefault(); let d; try{ d=JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
     const p=toWorld(e); snap();
     const level = d.kind==='space'? spaceById(d.ref).level : (ui.cvLv!=='ALL'?ui.cvLv:'');
-    const n={id:nid(),kind:d.kind,ref:d.ref||null,x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10,level,tag:'',q:'',oa:'',lw:'',lh:'',lor:40,lvmax:d.kind==='OAG'?2.5:3.5,fam:null,note:''};
+    const n={id:nid(),kind:d.kind,ref:d.ref||null,x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10,level,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''};
     if(d.kind!=='space') n.tag=nextTag(d.kind,level,n);
     S.nodes.push(n); ui.sel={t:'n',id:n.id}; renderAll();
   });
@@ -770,8 +802,8 @@ function bindFlow(){
     snap();
     if(s.t==='w'){ S.wires.find(w=>w.id===s.id).route=t.value; }
     else { const n=nodeById(s.id);
+      if(t.dataset.n==='dir'){ S.wires=S.wires.filter(w=>w.from.n!==n.id&&w.to.n!==n.id); }
       if(t.dataset.n){ n[t.dataset.n]=t.value; }
-      if(t.dataset.fam){ n.fam=n.fam||{...S.settings.fam[n.kind]}; n.fam[t.dataset.fam]=t.value; }
     }
     renderAll();
   });
@@ -797,7 +829,7 @@ function checkWire(a,ak,b,bk){
   if(tr!==tin) return '室間移動は 移動 out → 移動 in のみ接続できます';
   if(a.kind==='space'&&!tr&&b.kind==='space') return 'Space 同士は室間移動ポートで接続してください';
   if(b.kind==='space'&&!tin&&ports(a).outs.find(p=>p.key===ak)?.air!=='SA') return 'Space の給気項目には SA を接続してください';
-  if(bk==='OA'&&a.kind!=='OAG') return 'OA ポートには給気ガラリを接続してください';
+  if(bk==='OA'&&!EQ[a.kind].louver) return 'OA ポートには給気ガラリ・ベントキャップ等を接続してください';
   return '';
 }
 function fit(){
@@ -813,7 +845,7 @@ function renderLists(){
   const {res}=calc(); const lv=levelOrder();
   const sortN=a=>a.sort((p,q)=>(lv.indexOf(p.level)-lv.indexOf(q.level))||p.tag.localeCompare(q.tag));
   const dup=t=>S.nodes.filter(n=>n.tag&&n.tag===t).length>1;
-  const famCell=n=>{const f=n.fam||S.settings.fam[n.kind]||{}; const own=!!n.fam; return `<span class="${own?'':'dim'}">${esc(f.family||'—')} : ${esc(f.type||'—')}</span>`;};
+  const famCell=n=>{const f=mapOf(n.kind); return `<span class="dim">${esc(f.family||'—')} : ${esc(f.type||'—')}</span>`;};
   const spaceNames=n=>[...new Set(S.wires.filter(w=>w.from.n===n.id||w.to.n===n.id).map(w=>nodeById(w.from.n===n.id?w.to.n:w.from.n)).filter(o=>o&&o.kind==='space').map(o=>spaceById(o.ref)?.name))].join(', ');
   const eqs=sortN(S.nodes.filter(n=>n.kind!=='space'&&!EQ[n.kind].louver));
   let h=`<table class="t"><thead><tr><th>記号</th><th>種別</th><th>階</th><th>系統の対象 Space</th><th class="r">SA</th><th class="r">OA</th><th class="r">RA</th><th class="r">EA</th><th class="r">指定風量</th><th>Family : Type</th><th>判定</th><th>備考</th></tr></thead><tbody>`;
@@ -823,13 +855,14 @@ function renderLists(){
       <td class="r"><input data-k="q" class="num" value="${esc(n.q)}"></td><td>${famCell(n)}</td><td>${r.warns.length?`<span class="warn">${esc(r.warns.join(' / '))}</span>`:'<span class="ok">OK</span>'}</td><td><input data-k="note" value="${esc(n.note)}"></td></tr>`; });
   $('ls-eq').innerHTML=h+'</tbody></table>'+(eqs.length?'':'<div class="msg dim">機器なし</div>');
   const lvs=sortN(S.nodes.filter(n=>n.kind!=='space'&&EQ[n.kind].louver));
-  h=`<table class="t"><thead><tr><th>記号</th><th>種別</th><th>階</th><th class="r">風量</th><th class="r">W mm</th><th class="r">H mm</th><th class="r">開口率 %</th><th class="r">面風速 m/s</th><th class="r">許容 m/s</th><th>Family : Type</th><th>判定</th><th>備考</th></tr></thead><tbody>`;
-  lvs.forEach(n=>{ const r=res.get(n.id);
-    h+=`<tr data-n="${n.id}"><td><input data-k="tag" value="${esc(n.tag)}"> ${dup(n.tag)?'<span class="err">重複</span>':''}</td><td>${EQ[n.kind].label}</td><td><input data-k="level" value="${esc(n.level)}" style="width:50px"></td>
-      <td class="r">${fq(r.main)}</td><td class="r"><input data-k="lw" class="num" value="${esc(n.lw)}"></td><td class="r"><input data-k="lh" class="num" value="${esc(n.lh)}"></td><td class="r"><input data-k="lor" class="num" value="${esc(n.lor)}"></td>
-      <td class="r ${r.vel>num(n.lvmax)?'err':''}">${r.vel!=null?r.vel.toFixed(2):'—'}</td><td class="r"><input data-k="lvmax" class="num" value="${esc(n.lvmax)}"></td><td>${famCell(n)}</td>
+  h=`<table class="t"><thead><tr><th>記号</th><th>種別</th><th>給/排</th><th>階</th><th class="r">風量</th><th>サイズ mm</th><th class="r">開口率 %</th><th class="r">面風速 m/s</th><th class="r">許容 m/s</th><th>Family : Type</th><th>判定</th><th>備考</th></tr></thead><tbody>`;
+  lvs.forEach(n=>{ const r=res.get(n.id), d=eqDef(n), t=r.term;
+    const size=d.round?`φ <input data-k="ld" class="num" style="width:60px" value="${esc(n.ld)}">`:`<input data-k="lw" class="num" style="width:60px" value="${esc(n.lw)}"> × <input data-k="lh" class="num" style="width:60px" value="${esc(n.lh)}">`;
+    h+=`<tr data-n="${n.id}"><td><input data-k="tag" value="${esc(n.tag)}"> ${dup(n.tag)?'<span class="err">重複</span>':''}</td><td>${EQ[n.kind].label}</td><td>${d.outs.includes('OA')?'給気':'排気'}</td><td><input data-k="level" value="${esc(n.level)}" style="width:50px"></td>
+      <td class="r">${fq(r.main)}</td><td>${size}</td><td class="r">${t.or}</td>
+      <td class="r ${t.over?'err':''}">${t.over?'⚠ ':''}${t.vel!=null?t.vel.toFixed(2):'—'}</td><td class="r">${t.vmax}</td><td>${famCell(n)}</td>
       <td>${r.warns.length?`<span class="warn">${esc(r.warns.join(' / '))}</span>`:'<span class="ok">OK</span>'}</td><td><input data-k="note" value="${esc(n.note)}"></td></tr>`; });
-  $('ls-lv').innerHTML=h+'</tbody></table>'+(lvs.length?'':'<div class="msg dim">ガラリなし</div>');
+  $('ls-lv').innerHTML=h+'</tbody></table>'+(lvs.length?'':'<div class="msg dim">外部端末なし</div>');
 }
 function bindLists(){
   $('v-lists').addEventListener('change',e=>{ const t=e.target, tr=t.closest('tr[data-n]'); if(!tr||!t.dataset.k) return; snap(); nodeById(+tr.dataset.n)[t.dataset.k]=t.value; renderAll(); });
@@ -858,12 +891,13 @@ function renderSettings(){
       <label>連番の桁数</label><input class="num" data-num="digits" value="${esc(st.numbering.digits)}" style="width:40px">
       <span class="full dim">例: ${esc(fmtTag('SF','2F',1))}</span>
     </div>
-    <table class="t"><thead><tr><th>種別</th><th>接頭辞</th><th>Family</th><th>Type</th></tr></thead><tbody>
+    <table class="t"><thead><tr><th>種別</th><th>接頭辞</th><th>Family</th><th>Type</th><th class="r">開口率 %</th><th class="r">許容面風速 m/s</th></tr></thead><tbody>
     ${Object.entries(EQ).map(([k,d])=>`<tr data-kind="${k}"><td>${d.label}</td><td><input data-pf value="${esc(st.prefix[k])}" style="width:60px"></td>
-      <td><input data-fm="family" value="${esc(st.fam[k].family)}" style="width:220px"></td><td><input data-fm="type" value="${esc(st.fam[k].type)}" style="width:180px"></td></tr>`).join('')}
+      <td><input data-fm="family" value="${esc(st.fam[k].family)}" style="width:220px"></td><td><input data-fm="type" value="${esc(st.fam[k].type)}" style="width:180px"></td>
+      <td class="r">${d.louver?`<input data-tm="or" class="num" value="${esc(st.term[k].or)}" style="width:50px">`:''}</td><td class="r">${d.louver?`<input data-tm="vmax" class="num" value="${esc(st.term[k].vmax)}" style="width:50px">`:''}</td></tr>`).join('')}
     </tbody></table>
     <div class="msg"><button id="b-map-exp">マッピング JSON 出力</button> <button id="b-map-imp">マッピング JSON 読込</button><input type="file" id="f-map" accept=".json" hidden>
-    <span class="dim">　各機器・ガラリはここでの既定を継承し、AIRFLOW のプロパティで個別に上書きできます。</span></div></div>`;
+    <span class="dim">　Family/Type・開口率・許容面風速は種別に 1:1 で対応（インスタンスごとの指定はしない）。サイズは各インスタンスで入力。</span></div></div>`;
 }
 function bindSettings(){
   const v=$('v-settings');
@@ -874,19 +908,20 @@ function bindSettings(){
     if(t.dataset.num) st.numbering[t.dataset.num]= t.type==='checkbox'?t.checked:t.value;
     if(t.hasAttribute('data-pf')) st.prefix[tr.dataset.kind]=t.value;
     if(t.dataset.fm) st.fam[tr.dataset.kind][t.dataset.fm]=t.value;
+    if(t.dataset.tm) st.term[tr.dataset.kind][t.dataset.tm]=num(t.value);
     renderAll();
   });
   v.addEventListener('click',e=>{
     const t=e.target, st=S.settings;
     if(t.dataset.dadd){ snap(); st.defaults[t.dataset.dadd].push({name:'新規項目',dir:'E',method:'ach',p:{n:1}}); renderAll(); }
     if(t.dataset.ddel){ snap(); const [k,i]=t.dataset.ddel.split(':'); st.defaults[k].splice(+i,1); renderAll(); }
-    if(t.id==='b-map-exp') download('airflow_mapping.json',JSON.stringify({prefix:st.prefix,fam:st.fam},null,2),'application/json');
+    if(t.id==='b-map-exp') download('airflow_mapping.json',JSON.stringify({prefix:st.prefix,fam:st.fam,term:st.term},null,2),'application/json');
     if(t.id==='b-map-imp'){ $('f-map').value=''; $('f-map').click(); }
   });
   v.addEventListener('input',()=>{});
   document.addEventListener('change',e=>{
     if(e.target.id!=='f-map') return; const f=e.target.files[0]; if(!f) return;
-    f.text().then(tx=>{ try{ const d=JSON.parse(tx); snap(); Object.assign(S.settings.prefix,d.prefix||{}); Object.keys(d.fam||{}).forEach(k=>{ if(S.settings.fam[k]) S.settings.fam[k]=d.fam[k]; }); renderAll(); toast('マッピングを読み込みました'); }catch(_){ toast('読込に失敗しました'); } });
+    f.text().then(tx=>{ try{ const d=JSON.parse(tx); snap(); Object.assign(S.settings.prefix,d.prefix||{}); Object.keys(d.fam||{}).forEach(k=>{ if(S.settings.fam[k]) S.settings.fam[k]=d.fam[k]; }); Object.keys(d.term||{}).forEach(k=>{ if(S.settings.term[k]) S.settings.term[k]=d.term[k]; }); renderAll(); toast('マッピングを読み込みました'); }catch(_){ toast('読込に失敗しました'); } });
   });
 }
 
@@ -895,11 +930,12 @@ function modal(title,body,onOk){ $('m-title').textContent=title; $('m-body').inn
 function init(){
   let saved=null; try{ saved=localStorage.getItem('airflow-mock'); }catch(e){}
   if(saved){ try{ S=JSON.parse(saved); }catch(e){ sample(); } } else sample();
+  ensureSettings();
   document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setView(b.dataset.v));
   $('b-sample').onclick=()=>{ if(confirm('サンプルデータで置き換えます')){ sample(); renderAll(); if(ui.view==='flow') fit(); } };
   $('b-save').onclick=()=>{ download('airflow_project.json',JSON.stringify(S,null,1),'application/json'); toast('JSONを保存しました'); };
   $('b-load').onclick=()=>{ $('f-json').value=''; $('f-json').click(); };
-  $('f-json').onchange=e=>{ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const d=JSON.parse(t); if(!d.spaces||!d.nodes) throw 0; snap(); S=d; ui.sel=null; renderAll(); toast('読み込みました'); }catch(_){ toast('読込に失敗しました'); } }); };
+  $('f-json').onchange=e=>{ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const d=JSON.parse(t); if(!d.spaces||!d.nodes) throw 0; snap(); S=d; ensureSettings(); ui.sel=null; renderAll(); toast('読み込みました'); }catch(_){ toast('読込に失敗しました'); } }); };
   document.addEventListener('keydown',e=>{
     if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); }
