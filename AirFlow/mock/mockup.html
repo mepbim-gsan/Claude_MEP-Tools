@@ -629,7 +629,11 @@ function drawCanvas(){
       <text x="7" y="${H-6}" font-size="10" fill="${r.warns.length?'var(--warn)':'#64748b'}">${r.warns.length?'⚠ ':''}${esc(foot)}</text>
       ${r.warns.length?`<title>${esc(r.warns.join('\n'))}</title>`:''}</g>`;
   });
-  if(drag&&drag.t==='wire') h+=`<path d="M${drag.p0.x},${drag.p0.y} L${drag.cur.x},${drag.cur.y}" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 3" fill="none"/>`;
+  if(drag&&drag.t==='wire'){
+    const hit=nearestIn(drag.cur), q=hit?hit.pos:drag.cur;
+    if(hit) h+=`<circle cx="${q.x}" cy="${q.y}" r="10" fill="none" stroke="var(--sel)" stroke-width="2.5" pointer-events="none"/>`;
+    h+=`<path d="M${drag.p0.x},${drag.p0.y} L${q.x},${q.y}" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 3" fill="none" pointer-events="none"/>`;
+  }
   g.innerHTML=h;
 }
 function renderProp(){
@@ -713,8 +717,8 @@ function bindFlow(){
   });
   cv.addEventListener('pointerup',e=>{
     if(drag&&drag.t==='wire'){
-      const el=document.elementFromPoint(e.clientX,e.clientY), port=el&&el.closest('[data-port="in"]'), ng=el&&el.closest('[data-n]');
-      if(port&&ng){ const b=nodeById(+ng.dataset.n), key=port.dataset.key, a=drag.n;
+      const hit=nearestIn(toWorld(e));
+      if(hit){ const b=hit.n, key=hit.key, a=drag.n;
         const err=checkWire(a,drag.key,b,key);
         if(err) toast(err);
         else { snap(); const tr=drag.key==='tout'; S.wires.push({id:nid(),from:{n:a.id,p:drag.key},to:{n:b.id,p:key},route:tr?'uc':'duct'}); }
@@ -749,6 +753,12 @@ function bindFlow(){
     if(a==='tag'){ snap(); const n=nodeById(ui.sel.id); n.tag=nextTag(n.kind,n.level,n); renderAll(); }
     if(a==='goto'){ ui.spSel=nodeById(ui.sel.id).ref; setView('spaces'); }
   });
+}
+function nearestIn(pt){
+  let best=null, lim=18/ui.vp.k;
+  S.nodes.forEach(n=>{ if(!visible(n)||(drag&&n===drag.n)) return;
+    ports(n).ins.forEach(p=>{ const q=portPos(n,p.key,'in'), d=Math.hypot(q.x-pt.x,q.y-pt.y); if(d<lim){ lim=d; best={n,key:p.key,pos:q}; } }); });
+  return best;
 }
 function checkWire(a,ak,b,bk){
   if(a===b) return '同じノードには接続できません';
