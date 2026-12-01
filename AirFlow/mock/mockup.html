@@ -807,7 +807,7 @@ function bindFlow(){
   cv.addEventListener('pointerdown',e=>{
     const port=e.target.closest('[data-port]'), ng=e.target.closest('[data-n]'), wg=e.target.closest('[data-w]');
     if(e.button===2) return;
-    const panReq = e.button===1 || ui.spaceKey || (ui.tool==='pan'&&!ng&&!wg&&!port);
+    const panReq = e.button===1 || ui.spaceKey || (ui.tool==='pan'&&!e.shiftKey&&!ng&&!wg&&!port);
     if(panReq){ e.preventDefault(); drag={t:'pan',sx:e.clientX,sy:e.clientY,vx:ui.vp.x,vy:ui.vp.y,moved:false}; cv.setPointerCapture(e.pointerId); return; }
     if(port&&ng&&port.dataset.port==='out'){
       const n=nodeById(+ng.dataset.n); drag={t:'wire',n,key:port.dataset.key,p0:portPos(n,port.dataset.key,'out'),cur:toWorld(e)}; cv.setPointerCapture(e.pointerId); return;
