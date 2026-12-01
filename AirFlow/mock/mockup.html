@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirFlow Mock</title>
+<style>
+:root{
+  --bg:#f4f6f9; --panel:#fff; --border:#d7dce3; --text:#1f2933; --dim:#7b8794; --accent:#2563eb;
+  --ok:#15803d; --warn:#c2410c; --err:#b91c1c; --sel:#f59e0b;
+  --oa:#0891b2; --sa:#2563eb; --ra:#7c3aed; --ea:#c2410c; --tr:#64748b;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:13px/1.4 system-ui,-apple-system,"Segoe UI","Yu Gothic UI",sans-serif;color:var(--text);background:var(--bg)}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:#fff;border-radius:4px;padding:3px 9px}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+input,select{font:inherit;border:1px solid var(--border);border-radius:3px;padding:2px 4px;background:#fff;min-width:0}
+input.num{text-align:right;width:70px}
+#app{display:flex;flex-direction:column;height:100%}
+#top{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#1f2933;color:#fff;flex-wrap:wrap}
+#top h1{font-size:15px;margin:0 10px 0 0}
+#top .mock{font-size:10px;background:var(--sel);color:#000;padding:1px 5px;border-radius:3px;margin-right:8px}
+#top .tab{background:transparent;color:#cbd2d9;border:none;padding:5px 12px;border-radius:4px;font-weight:600;letter-spacing:.04em}
+#top .tab.on{background:#3e4c59;color:#fff}
+#top .sp{flex:1}
+#top button:not(.tab){background:#323f4b;color:#e4e7eb;border-color:#52606d}
+.view{flex:1;min-height:0;display:none}
+.view.on{display:flex}
+.pane{background:var(--panel);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;min-height:0}
+.pane h2{font-size:12px;margin:0;padding:7px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;letter-spacing:.04em}
+.pane h2 .sp{flex:1}
+.scroll{overflow:auto;flex:1;min-height:0}
+table.t{border-collapse:collapse;width:100%;font-size:12px}
+table.t th{position:sticky;top:0;background:#eef1f5;font-weight:600;text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);white-space:nowrap;z-index:1}
+table.t td{padding:3px 6px;border-bottom:1px solid #edf0f3;white-space:nowrap}
+table.t td.r,table.t th.r{text-align:right;font-family:var(--mono)}
+table.t tr.sel td{background:#fff7e6}
+table.t tbody tr:hover td{background:#f5f8ff;cursor:pointer}
+.ok{color:var(--ok)} .warn{color:var(--warn)} .err{color:var(--err)} .dim{color:var(--dim)}
+.badge{display:inline-block;font-size:10px;padding:0 5px;border-radius:8px;border:1px solid currentColor}
+/* SPACES */
+#v-spaces{gap:8px;padding:8px}
+#sp-list{flex:3}
+#sp-detail{flex:2;min-width:380px}
+.kv{display:grid;grid-template-columns:repeat(4,auto 1fr);gap:4px 8px;padding:8px 10px;align-items:center;font-size:12px}
+.kv label{color:var(--dim)}
+.items td{vertical-align:top}
+.params{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.params span{color:var(--dim);font-size:11px}
+/* AIRFLOW */
+#v-flow{gap:0}
+#pal{width:210px;border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+#pal h3{font-size:11px;margin:0;padding:6px 8px;background:#eef1f5;border-bottom:1px solid var(--border);display:flex;gap:4px;align-items:center}
+#pal h3 .sp{flex:1}
+#pal-sp{flex:1;overflow:auto;min-height:0}
+.pi{padding:4px 8px;border-bottom:1px solid #edf0f3;cursor:grab;display:flex;gap:6px;align-items:center;font-size:12px}
+.pi:hover{background:#f5f8ff}
+.pi.placed{color:var(--dim);cursor:pointer}
+.pi .ic{width:30px;font:600 10px var(--mono);text-align:center;border-radius:3px;color:#fff;padding:1px 0}
+#pal-eq{border-top:1px solid var(--border)}
+#cv-wrap{flex:1;position:relative;min-width:0;overflow:hidden;background:#fbfcfd}
+#cv{width:100%;height:100%;display:block;user-select:none}
+#cv-tools{position:absolute;top:8px;left:8px;display:flex;gap:4px;align-items:center;background:#fff;border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:12px}
+#legend{position:absolute;bottom:8px;left:8px;background:#fff;border:1px solid var(--border);border-radius:5px;padding:6px 8px;font-size:11px;display:grid;grid-template-columns:auto auto;gap:2px 12px}
+#legend svg{vertical-align:middle}
+#prop{width:250px;border-left:1px solid var(--border);background:var(--panel);overflow:auto}
+#prop h3{font-size:12px;margin:0;padding:7px 10px;border-bottom:1px solid var(--border)}
+.pf{display:grid;grid-template-columns:80px 1fr;gap:5px 6px;padding:8px 10px;align-items:center;font-size:12px}
+.pf label{color:var(--dim)}
+.pf .full{grid-column:1/3}
+.msg{padding:4px 10px;font-size:12px}
+/* LISTS / SETTINGS */
+#v-lists,#v-settings{gap:8px;padding:8px;flex-direction:column;overflow:auto}
+#v-lists .pane,#v-settings .pane{flex:none}
+#v-lists table input{width:90px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+/* modal */
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:50}
+#modal.on{display:flex}
+#modal .box{background:#fff;border-radius:6px;max-width:640px;width:92%;max-height:80vh;display:flex;flex-direction:column}
+#modal .box h3{margin:0;padding:10px 12px;border-bottom:1px solid var(--border);font-size:14px}
+#modal .body{overflow:auto;padding:8px 12px;flex:1}
+#modal .ft{padding:8px 12px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:6px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1f2933;color:#fff;padding:6px 14px;border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
+#toast.on{opacity:1}
+/* print */
+#print{display:none}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff}
+  #app,#modal,#toast{display:none!important}
+  #print{display:block;font-size:9pt;color:#000}
+  #print h1{font-size:14pt;margin:0 0 4mm}
+  #print h2{font-size:11pt;margin:5mm 0 2mm}
+  #print table{border-collapse:collapse;width:100%}
+  #print th,#print td{border:.3pt solid #555;padding:1mm 1.5mm}
+  #print th{background:#e5e7eb}
+  #print td.r{text-align:right}
+  #print tr.sub td{background:#f3f4f6;font-weight:600}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <h1>AirFlow</h1><span class="mock">MOCK</span>
+    <button class="tab on" data-v="spaces">SPACES</button>
+    <button class="tab" data-v="flow">AIRFLOW</button>
+    <button class="tab" data-v="lists">LISTS</button>
+    <button class="tab" data-v="settings">SETTINGS</button>
+    <span class="sp"></span>
+    <button id="b-sample">サンプル</button>
+    <button id="b-save">JSON保存</button>
+    <button id="b-load">JSON読込</button>
+    <input type="file" id="f-json" accept=".json" hidden>
+  </div>
+
+  <!-- SPACES -->
+  <div class="view on" id="v-spaces">
+    <div class="pane" id="sp-list">
+      <h2>SPACES — 換気計算
+        <select id="sp-lv"></select>
+        <span class="sp"></span>
+        <button id="b-sp-add">＋ Space</button>
+        <button id="b-csv-tpl">CSVテンプレート</button>
+        <button id="b-csv-imp">CSV読込</button>
+        <button id="b-calc-csv">計算書CSV</button>
+        <button id="b-calc-print" class="pri">計算書 印刷</button>
+        <input type="file" id="f-csv" accept=".csv" hidden>
+      </h2>
+      <div class="scroll"><table class="t" id="sp-tbl"></table></div>
+    </div>
+    <div class="pane" id="sp-detail"></div>
+  </div>
+
+  <!-- AIRFLOW -->
+  <div class="view" id="v-flow">
+    <div id="pal">
+      <h3>SPACES<span class="sp"></span><select id="pal-lv"></select></h3>
+      <div id="pal-sp"></div>
+      <div id="pal-eq"><h3>EQUIPMENT / LOUVER</h3><div id="pal-eq-list"></div></div>
+    </div>
+    <div id="cv-wrap">
+      <svg id="cv"><defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="context-stroke"/></marker>
+      </defs><g id="vp"></g></svg>
+      <div id="cv-tools">
+        表示階 <select id="cv-lv"></select>
+        <button id="b-undo" title="Ctrl+Z">↶</button><button id="b-redo" title="Ctrl+Y">↷</button>
+        <button id="b-fit">全体</button>
+      </div>
+      <div id="legend"></div>
+    </div>
+    <div id="prop"></div>
+  </div>
+
+  <!-- LISTS -->
+  <div class="view" id="v-lists">
+    <div class="pane"><h2>EQUIPMENT 機器リスト<span class="sp"></span><button id="b-renum">一括付番…</button></h2><div id="ls-eq"></div></div>
+    <div class="pane"><h2>LOUVER ガラリリスト</h2><div id="ls-lv"></div></div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="view" id="v-settings"></div>
+</div>
+
+<div id="modal"><div class="box"><h3 id="m-title"></h3><div class="body" id="m-body"></div><div class="ft"><button id="m-cancel">キャンセル</button><button class="pri" id="m-ok">OK</button></div></div></div>
+<div id="toast"></div>
+<div id="print"></div>
+
+<script>
+// ===================== 定義 =====================
+const EQ = {
+  SF :{label:'給気ファン',      ins:['OA'],      outs:['SA'],      color:'#2563eb', main:'SA'},
+  EF :{label:'排気ファン',      ins:['EA'],      outs:['EA'],      color:'#c2410c', main:'EA'},
+  HEX:{label:'全熱交換器',      ins:['OA','RA'], outs:['SA','EA'], color:'#4d7c0f', main:'SA'},
+  OAC:{label:'外調機',          ins:['OA'],      outs:['SA'],      color:'#7c3aed', main:'SA'},
+  OHP:{label:'外気処理エアコン', ins:['OA'],      outs:['SA'],      color:'#0f766e', main:'SA'},
+  AHU:{label:'AHU',            ins:['OA','RA'], outs:['SA','EA'], color:'#1e40af', main:'SA'},
+  OAG:{label:'給気ガラリ',      ins:[],          outs:['OA'],      color:'#0891b2', main:'OA', louver:true},
+  EAG:{label:'排気ガラリ',      ins:['EA'],      outs:[],          color:'#9a3412', main:'EA', louver:true},
+};
+const AIR_COLOR = {OA:'var(--oa)',SA:'var(--sa)',RA:'var(--ra)',EA:'var(--ea)',TR:'var(--tr)'};
+const AIR_LABEL = {OA:'外気 OA',SA:'給気 SA',RA:'還気 RA',EA:'排気 EA',TR:'室間移動'};
+const ROUTES = {
+  duct:{label:'ダクト',          abbr:'',    dash:''},
+  uc  :{label:'アンダーカット',   abbr:'UC',  dash:'7 5'},
+  dg  :{label:'ドアガラリ',       abbr:'DG',  dash:'7 5'},
+  pass:{label:'パスダクト',       abbr:'PD',  dash:'12 4 2 4'},
+  open:{label:'開口・その他',     abbr:'OP',  dash:'2 4'},
+};
+const METHODS = {
+  ach    :{label:'換気回数',   params:[['n','n','回/h']]},
+  person :{label:'人員',       params:[['persons','人数','人'],['unit','単位','m³/h·人']]},
+  density:{label:'人員密度',   params:[['apm','面積/人','m²/人'],['unit','単位','m³/h·人']]},
+  fire   :{label:'火気使用室', params:[['nf','n',''],['K','K','m³/kWh'],['Q','Q','kW']]},
+  direct :{label:'直接入力',   params:[['q','風量','m³/h']]},
+};
+const NODE_W=176, HDR=22, ROW=17, FOOT=20;
+
+// ===================== 状態 =====================
+let S = null;          // {spaces, nodes, wires, settings, seq}
+let undoStack=[], redoStack=[];
+let ui = {view:'spaces', spSel:null, spLv:'ALL', palLv:'ALL', cvLv:'ALL', sel:null, vp:{x:40,y:60,k:1}};
+const $ = id=>document.getElementById(id);
+const nid = ()=>++S.seq;
+
+function defaultSettings(){
+  const prefix={}, fam={};
+  Object.keys(EQ).forEach(k=>{prefix[k]=k; fam[k]={family:'',type:''};});
+  return {
+    prefix, fam, numbering:{withLevel:false, digits:1},
+    defaults:{
+      occ:[{name:'24時間換気',dir:'E',method:'ach',p:{n:0.5}},{name:'居室換気',dir:'S',method:'density',p:{apm:5,unit:20}}],
+      non:[{name:'換気',dir:'E',method:'ach',p:{n:5}}],
+    },
+  };
+}
+function newItem(t){ return {id:nid(), name:t.name, dir:t.dir, method:t.method, p:{...t.p}, design:''}; }
+function newSpace(o){
+  const s={id:nid(), no:o.no||'', name:o.name||'新規Space', level:o.level||'', area:o.area??'', ch:o.ch??'', fh:o.fh??'', vol:o.vol??'', occ:!!o.occ, items:[]};
+  (o.occ?S.settings.defaults.occ:S.settings.defaults.non).forEach(t=>s.items.push(newItem(t)));
+  return s;
+}
+
+function sample(){
+  S={spaces:[],nodes:[],wires:[],settings:defaultSettings(),seq:0};
+  const sp=(no,name,level,area,ch,occ)=>{const s=newSpace({no,name,level,area,ch,fh:4.0,occ});S.spaces.push(s);return s;};
+  const off=sp('101','事務室','1F',120,2.7,true);
+  const mtg=sp('102','会議室','1F',40,2.7,true);
+  const wc =sp('103','便所','1F',15,2.5,false);
+  const pan=sp('104','給湯室','1F',8,2.5,false);
+  const cor=sp('105','廊下','1F',30,2.5,false);
+  const off2=sp('201','事務室','2F',150,2.7,true);
+  const wc2=sp('203','便所','2F',15,2.5,false);
+  mtg.items[1].method='person'; mtg.items[1].p={persons:20,unit:20};
+  wc.items[0].p.n=10; wc.items.push(newItem({name:'局所換気',dir:'E',method:'direct',p:{q:150}}));
+  wc2.items[0].p.n=10;
+  pan.items[0]=newItem({name:'火気使用室',dir:'E',method:'fire',p:{nf:40,K:0.93,Q:5}});
+  cor.items=[];
+  off2.items[1].design=650;
+  const N=(kind,x,y,level,ref)=>{const n={id:nid(),kind,x,y,level,ref:ref||null,tag:'',q:'',oa:'',lw:'',lh:'',lor:40,lvmax:kind==='OAG'?2.5:3.5,fam:null,note:''};if(kind!=='space')n.tag=nextTag(kind,level,n);S.nodes.push(n);return n;};
+  const oag1=N('OAG',20,40,'1F'), hex1=N('HEX',240,40,'1F');
+  const nOff=N('space',520,30,'1F',off.id), nMtg=N('space',520,170,'1F',mtg.id);
+  const nCor=N('space',780,120,'1F',cor.id), nWc=N('space',1020,90,'1F',wc.id), nPan=N('space',520,320,'1F',pan.id);
+  const ef1=N('EF',1260,60,'1F'), ef2=N('EF',1260,190,'1F'), ef3=N('EF',780,320,'1F');
+  const eag1=N('EAG',1480,40,'1F'), eag2=N('EAG',1480,190,'1F'), eag3=N('EAG',1020,320,'1F');
+  oag1.lw=600; oag1.lh=400; eag1.lw=600; eag1.lh=400; eag2.lw=300;eag2.lh=300; eag3.lw=250;eag3.lh=250;
+  const oag2=N('OAG',20,460,'2F'), ahu=N('AHU',240,460,'2F'), nOff2=N('space',520,460,'2F',off2.id), nWc2=N('space',780,560,'2F',wc2.id);
+  const ef4=N('EF',1020,560,'2F'), eag4=N('EAG',1260,560,'2F'), eag5=N('EAG',780,430,'2F');
+  ahu.oa=400; oag2.lw=500; oag2.lh=400; eag4.lw=250; eag4.lh=250; eag5.lw=300;eag5.lh=300;
+  const W=(a,ap,b,bp,route)=>S.wires.push({id:nid(),from:{n:a.id,p:ap},to:{n:b.id,p:bp},route:route||'duct'});
+  W(oag1,'OA',hex1,'OA'); W(hex1,'SA',nOff,'i:'+off.items[1].id); W(hex1,'SA',nMtg,'i:'+mtg.items[1].id);
+  W(nOff,'i:'+off.items[0].id,hex1,'RA'); W(nMtg,'i:'+mtg.items[0].id,hex1,'RA'); W(hex1,'EA',eag1,'EA');
+  W(nOff,'tout',nCor,'tin','uc'); W(nMtg,'tout',nCor,'tin','dg'); W(nCor,'tout',nWc,'tin','uc');
+  W(nWc,'i:'+wc.items[0].id,ef1,'EA'); W(ef1,'EA',eag1,'EA'); W(nWc,'i:'+wc.items[1].id,ef2,'EA'); W(ef2,'EA',eag2,'EA');
+  W(nPan,'i:'+pan.items[0].id,ef3,'EA'); W(ef3,'EA',eag3,'EA');
+  W(oag2,'OA',ahu,'OA'); W(ahu,'SA',nOff2,'i:'+off2.items[1].id); W(nOff2,'i:'+off2.items[0].id,ahu,'RA'); W(ahu,'EA',eag5,'EA');
+  W(nOff2,'tout',nWc2,'tin','uc'); W(nWc2,'i:'+wc2.items[0].id,ef4,'EA'); W(ef4,'EA',eag4,'EA');
+  undoStack=[]; redoStack=[]; ui.spSel=off.id; ui.sel=null;
+}
+
+// ===================== 保存 / Undo =====================
+function snap(){ undoStack.push(JSON.stringify(S)); if(undoStack.length>100) undoStack.shift(); redoStack=[]; }
+function undo(){ if(!undoStack.length) return; redoStack.push(JSON.stringify(S)); S=JSON.parse(undoStack.pop()); ui.sel=null; renderAll(); }
+function redo(){ if(!redoStack.length) return; undoStack.push(JSON.stringify(S)); S=JSON.parse(redoStack.pop()); ui.sel=null; renderAll(); }
+function autosave(){ try{ localStorage.setItem('airflow-mock', JSON.stringify(S)); }catch(e){} }
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),1800); }
+function download(name, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); }
+
+// ===================== 計算 =====================
+const num = v=>{ const n=parseFloat(v); return Number.isFinite(n)?n:0; };
+const spaceById = id=>S.spaces.find(s=>s.id===id);
+const nodeById  = id=>S.nodes.find(n=>n.id===id);
+const nodeOfSpace = sid=>S.nodes.find(n=>n.kind==='space'&&n.ref===sid);
+function vol(s){ return num(s.vol)||num(s.area)*num(s.ch); }
+function itemReq(s,it){
+  const p=it.p||{};
+  switch(it.method){
+    case 'ach': return vol(s)*num(p.n);
+    case 'person': return num(p.persons)*num(p.unit);
+    case 'density': return num(p.apm)>0? num(s.area)/num(p.apm)*num(p.unit):0;
+    case 'fire': return num(p.nf)*num(p.K)*num(p.Q);
+    case 'direct': return num(p.q);
+  }
+  return 0;
+}
+function itemBasis(s,it){
+  const p=it.p||{}, f=v=>(+num(v).toFixed(2)).toString();
+  switch(it.method){
+    case 'ach': return `${f(vol(s))}m³ × ${f(p.n)}回/h`;
+    case 'person': return `${f(p.persons)}人 × ${f(p.unit)}m³/h·人`;
+    case 'density': return `${f(s.area)}m² ÷ ${f(p.apm)}m²/人 × ${f(p.unit)}m³/h·人`;
+    case 'fire': return `n${f(p.nf)} × K${f(p.K)} × Q${f(p.Q)}kW`;
+    case 'direct': return '直接入力';
+  }
+  return '';
+}
+function itemFlow(s,it){ return it.design!==''&&it.design!=null ? num(it.design) : itemReq(s,it); }
+
+function ports(n){
+  if(n.kind==='space'){
+    const s=spaceById(n.ref); if(!s) return {ins:[],outs:[]};
+    return {
+      ins:[...s.items.filter(i=>i.dir==='S').map(i=>({key:'i:'+i.id,label:i.name,air:'SA',item:i})),{key:'tin',label:'移動 in',air:'TR'}],
+      outs:[...s.items.filter(i=>i.dir==='E').map(i=>({key:'i:'+i.id,label:i.name,air:'EA',item:i})),{key:'tout',label:'移動 out',air:'TR'}],
+    };
+  }
+  const d=EQ[n.kind];
+  return {ins:d.ins.map(k=>({key:k,label:k,air:k})), outs:d.outs.map(k=>({key:k,label:k,air:k}))};
+}
+function wireAir(w){
+  const a=nodeById(w.from.n), b=nodeById(w.to.n); if(!a||!b) return 'SA';
+  if(w.from.p==='tout') return 'TR';
+  if(a.kind==='space') return (b.kind!=='space'&&ports(b).ins.find(p=>p.key===w.to.p)?.air)||'EA';
+  return ports(a).outs.find(p=>p.key===w.from.p)?.air||'SA';
+}
+function isPush(n,key){
+  if(n.kind==='space') return true;              // 排気項目・移動 out は室側で決まる
+  return key==='EA';                             // 機器の EA 出力は流入側で決まる
+}
+
+function calc(){
+  const wf=new Map(S.wires.map(w=>[w.id,0]));
+  const wIn =(n,k)=>S.wires.filter(w=>w.to.n===n&&w.to.p===k);
+  const wOut=(n,k)=>S.wires.filter(w=>w.from.n===n&&w.from.p===k);
+  const sumIn =(n,k)=>wIn(n,k).reduce((a,w)=>a+wf.get(w.id),0);
+  const sumOut=(n,k)=>wOut(n,k).reduce((a,w)=>a+wf.get(w.id),0);
+  const spSums=s=>{let Sv=0,Ev=0; s.items.forEach(it=>{const f=itemFlow(s,it); if(it.dir==='S') Sv+=f; else Ev+=f;}); return {Sv,Ev};};
+  const push=(n,k)=>{
+    if(n.kind==='space'){
+      const s=spaceById(n.ref); if(!s) return 0;
+      if(k==='tout'){ const {Sv,Ev}=spSums(s); return Math.max(0,Sv+sumIn(n.id,'tin')-Ev); }
+      const it=s.items.find(i=>'i:'+i.id===k); return it?itemFlow(s,it):0;
+    }
+    if(n.kind==='EF') return sumIn(n.id,'EA');
+    if(n.kind==='HEX') return sumIn(n.id,'RA');
+    if(n.kind==='AHU') return Math.max(0,num(n.oa)+sumIn(n.id,'RA')-sumOut(n.id,'SA'));
+    return 0;
+  };
+  const demand=(n,k)=>{
+    if(n.kind==='space'){
+      const s=spaceById(n.ref); const it=s&&s.items.find(i=>'i:'+i.id===k);
+      return it?itemFlow(s,it):0;
+    }
+    if(k==='OA') return n.kind==='AHU'?num(n.oa):sumOut(n.id,'SA');
+    return 0;
+  };
+  for(let it=0;it<30;it++){
+    let changed=false;
+    S.wires.forEach(w=>{
+      const a=nodeById(w.from.n), b=nodeById(w.to.n); if(!a||!b) return;
+      const v = isPush(a,w.from.p) ? push(a,w.from.p)/Math.max(1,wOut(a.id,w.from.p).length)
+                                   : demand(b,w.to.p)/Math.max(1,wIn(b.id,w.to.p).length);
+      if(Math.abs(v-wf.get(w.id))>1e-6){ wf.set(w.id,v); changed=true; }
+    });
+    if(!changed) break;
+  }
+  // ノード結果
+  const res=new Map();
+  S.nodes.forEach(n=>{
+    const r={pin:{},pout:{},warns:[],info:''};
+    const P=ports(n);
+    P.ins.forEach(p=>r.pin[p.key]=sumIn(n.id,p.key));
+    P.outs.forEach(p=>r.pout[p.key]=sumOut(n.id,p.key));
+    if(n.kind==='space'){
+      const s=spaceById(n.ref);
+      if(!s){ r.warns.push('Space 削除済'); res.set(n.id,r); return; }
+      const {Sv,Ev}=spSums(s);
+      P.ins.concat(P.outs).forEach(p=>{ if(p.item){ (p.item.dir==='S'?r.pin:r.pout)[p.key]=itemFlow(s,p.item); if(!S.wires.some(w=>(w.to.n===n.id&&w.to.p===p.key)||(w.from.n===n.id&&w.from.p===p.key))) r.warns.push(p.label+' 未接続'); }});
+      r.pout.tout=wOut(n.id,'tout').length?push(n,'tout'):0;
+      const bal=Sv+r.pin.tin-Ev-r.pout.tout;
+      r.S=Sv; r.E=Ev; r.bal=bal;
+      if(Math.abs(bal)>0.5) r.info=bal>0?`正圧 +${Math.round(bal)}`:`負圧 ${Math.round(bal)}`;
+      s.items.forEach(it=>{ if(it.design!==''&&it.design!=null && num(it.design)<itemReq(s,it)-0.5) r.warns.push(it.name+' 不足'); });
+    } else {
+      const d=EQ[n.kind];
+      const mainV = d.outs.includes(d.main)? r.pout[d.main] : r.pin[d.main];
+      r.main=mainV;
+      if(n.kind==='AHU'){
+        if(!num(n.oa)) r.warns.push('OA量未設定');
+        r.pin.OA=num(n.oa);
+        if(num(n.oa)>r.pout.SA+0.5) r.warns.push('OA > SA');
+        if(r.pout.SA-num(n.oa)>r.pin.RA+0.5) r.warns.push('RA不足');
+      }
+      if(n.q!==''&&n.q!=null&&Math.abs(num(n.q)-mainV)>0.5) r.warns.push(`指定 ${Math.round(num(n.q))} ≠ 計算 ${Math.round(mainV)}`);
+      if(d.louver){
+        const area=num(n.lw)/1000*num(n.lh)/1000*num(n.lor)/100;
+        r.vel = area>0? mainV/3600/area : null;
+        if(r.vel!=null && r.vel>num(n.lvmax)) r.warns.push(`面風速超過 ${r.vel.toFixed(2)}m/s`);
+      }
+      if(!S.wires.some(w=>w.from.n===n.id||w.to.n===n.id)) r.warns.push('未接続');
+    }
+    res.set(n.id,r);
+  });
+  return {wf,res};
+}
+
+// ===================== 記号付番 =====================
+function levelOrder(){ return [...new Set(S.spaces.map(s=>s.level).concat(S.nodes.map(n=>n.level)).filter(Boolean))].sort(); }
+function fmtTag(kind,level,i){
+  const st=S.settings, p=st.prefix[kind]||kind, d=String(i).padStart(num(st.numbering.digits)||1,'0');
+  return st.numbering.withLevel&&level? `${p}-${level}-${d}` : `${p}-${d}`;
+}
+function nextTag(kind,level,self){
+  const used=new Set(S.nodes.filter(n=>n!==self).map(n=>n.tag));
+  for(let i=1;;i++){ const t=fmtTag(kind,level,i); if(!used.has(t)) return t; }
+}
+function renumberPreview(){
+  const lv=levelOrder(), out=[];
+  Object.keys(EQ).forEach(k=>{
+    const ns=S.nodes.filter(n=>n.kind===k).sort((a,b)=>(lv.indexOf(a.level)-lv.indexOf(b.level))||(a.y-b.y)||(a.x-b.x));
+    const cnt={};
+    ns.forEach(n=>{
+      const key=S.settings.numbering.withLevel?n.level:'_'; cnt[key]=(cnt[key]||0)+1;
+      out.push({n, old:n.tag, nw:fmtTag(k,n.level,cnt[key])});
+    });
+  });
+  return out;
+}
+
+// ===================== 描画: 共通 =====================
+function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const fq = v=>v>0?Math.round(v).toLocaleString():'—';
+function lvOptions(sel,cur){ sel.innerHTML=['ALL',...levelOrder()].map(l=>`<option ${l===cur?'selected':''}>${l}</option>`).join(''); }
+function renderAll(){ autosave(); if(ui.view==='spaces') renderSpaces(); if(ui.view==='flow') renderFlow(); if(ui.view==='lists') renderLists(); if(ui.view==='settings') renderSettings(); }
+function setView(v){ ui.view=v; document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); document.querySelectorAll('.view').forEach(e=>e.classList.remove('on')); $('v-'+v).classList.add('on'); renderAll(); }
+
+// ===================== SPACES =====================
+function connTags(n,key){
+  if(!n) return '';
+  return S.wires.filter(w=>(w.to.n===n.id&&w.to.p===key)||(w.from.n===n.id&&w.from.p===key))
+    .map(w=>nodeById(w.to.n===n.id?w.from.n:w.to.n)).filter(Boolean)
+    .map(o=>o.kind==='space'?(spaceById(o.ref)?.name||'?'):o.tag).join(', ');
+}
+function spaceSummary(s){
+  let rS=0,rE=0,dS=0,dE=0,short=false;
+  s.items.forEach(it=>{ const r=itemReq(s,it), f=itemFlow(s,it); if(it.dir==='S'){rS+=r;dS+=f;}else{rE+=r;dE+=f;} if(f<r-0.5) short=true; });
+  return {rS,rE,dS,dE,short};
+}
+function renderSpaces(){
+  lvOptions($('sp-lv'),ui.spLv);
+  const list=S.spaces.filter(s=>ui.spLv==='ALL'||s.level===ui.spLv).sort((a,b)=>(a.level+a.no).localeCompare(b.level+b.no));
+  const {res}=calc();
+  let h=`<thead><tr><th>階</th><th>番号</th><th>室名</th><th class="r">面積</th><th class="r">天井高</th><th class="r">階高</th><th class="r">容積</th><th>居室</th>
+    <th class="r">必要 給</th><th class="r">必要 排</th><th class="r">設計 給</th><th class="r">設計 排</th><th>判定</th><th>配置</th></tr></thead><tbody>`;
+  list.forEach(s=>{
+    const m=spaceSummary(s), n=nodeOfSpace(s.id), r=n&&res.get(n.id);
+    const st = m.short?'<span class="err">不足</span>': r&&r.warns.length?'<span class="warn">要確認</span>':'<span class="ok">OK</span>';
+    h+=`<tr data-id="${s.id}" class="${ui.spSel===s.id?'sel':''}"><td>${esc(s.level)}</td><td>${esc(s.no)}</td><td>${esc(s.name)}</td>
+      <td class="r">${num(s.area)||'—'}</td><td class="r">${num(s.ch)||'—'}</td><td class="r">${num(s.fh)||'—'}</td><td class="r">${vol(s)?vol(s).toFixed(1):'—'}</td><td>${s.occ?'●':''}</td>
+      <td class="r">${fq(m.rS)}</td><td class="r">${fq(m.rE)}</td><td class="r">${fq(m.dS)}</td><td class="r">${fq(m.dE)}</td><td>${st}</td>
+      <td>${n?'✓':'<span class="dim">—</span>'}${r&&r.info?` <span class="badge dim">${r.info}</span>`:''}</td></tr>`;
+  });
+  const tot=list.reduce((a,s)=>{const m=spaceSummary(s);a.rS+=m.rS;a.rE+=m.rE;a.dS+=m.dS;a.dE+=m.dE;return a;},{rS:0,rE:0,dS:0,dE:0});
+  h+=`</tbody><tfoot><tr><th colspan="8">合計（${list.length}室）</th><th class="r">${fq(tot.rS)}</th><th class="r">${fq(tot.rE)}</th><th class="r">${fq(tot.dS)}</th><th class="r">${fq(tot.dE)}</th><th colspan="2"></th></tr></tfoot>`;
+  $('sp-tbl').innerHTML=h;
+  renderSpaceDetail();
+}
+function renderSpaceDetail(){
+  const s=spaceById(ui.spSel), el=$('sp-detail');
+  if(!s){ el.innerHTML='<h2>SPACE 詳細</h2><div class="msg dim">Space を選択してください</div>'; return; }
+  const n=nodeOfSpace(s.id);
+  const f=(k,lab,cls)=>`<label>${lab}</label><input data-f="${k}" value="${esc(s[k])}" class="${cls||''}">`;
+  let h=`<h2>SPACE 詳細 <span class="sp"></span><button id="b-sp-del">削除</button></h2>
+    <div class="kv">${f('no','番号')}${f('name','室名')}${f('level','階')}<label>居室</label><span><input type="checkbox" data-f="occ" ${s.occ?'checked':''}></span>
+    ${f('area','面積 m²','num')}${f('ch','天井高 m','num')}${f('fh','階高 m','num')}${f('vol','容積 m³','num')}</div>
+    <div class="msg dim">容積が空欄の場合は 面積×天井高（${(num(s.area)*num(s.ch)).toFixed(1)} m³）</div>
+    <h2>換気項目<span class="sp"></span><button id="b-it-def">既定セット適用</button><button id="b-it-add">＋ 項目</button></h2>
+    <div class="scroll"><table class="t items"><thead><tr><th>名称</th><th>区分</th><th>算定方法</th><th>算定パラメータ</th><th class="r">必要</th><th class="r">設計</th><th>接続</th><th></th></tr></thead><tbody>`;
+  s.items.forEach(it=>{
+    const req=itemReq(s,it), fl=itemFlow(s,it);
+    h+=`<tr data-it="${it.id}"><td><input data-i="name" value="${esc(it.name)}" style="width:90px"></td>
+      <td><select data-i="dir"><option value="S" ${it.dir==='S'?'selected':''}>給気</option><option value="E" ${it.dir==='E'?'selected':''}>排気</option></select></td>
+      <td><select data-i="method">${Object.entries(METHODS).map(([k,m])=>`<option value="${k}" ${k===it.method?'selected':''}>${m.label}</option>`).join('')}</select></td>
+      <td><div class="params">${METHODS[it.method].params.map(([k,l,u])=>`<span>${l}</span><input class="num" style="width:52px" data-p="${k}" value="${esc(it.p[k]??'')}" ${k==='nf'?'list="nf-list"':''}><span>${u}</span>`).join('')}</div></td>
+      <td class="r">${fq(req)}</td>
+      <td><input class="num" data-i="design" value="${esc(it.design)}" placeholder="${Math.round(req)||''}"> ${fl<req-0.5?'<span class="err">不足</span>':''}</td>
+      <td>${esc(connTags(n,'i:'+it.id))||'<span class="dim">—</span>'}</td>
+      <td><button data-del="${it.id}">✕</button></td></tr>`;
+  });
+  h+=`</tbody></table><datalist id="nf-list"><option value="40">フードなし</option><option value="30">I型フード</option><option value="20">II型フード</option><option value="2">煙突</option></datalist>
+    <div class="msg dim">設計風量が空欄の場合は必要風量を採用。換気項目は AIRFLOW の Space ノードのポートになります。</div></div>`;
+  el.innerHTML=h;
+}
+function bindSpaces(){
+  $('sp-lv').onchange=e=>{ui.spLv=e.target.value;renderSpaces();};
+  $('sp-tbl').onclick=e=>{const tr=e.target.closest('tr[data-id]'); if(tr){ui.spSel=+tr.dataset.id;renderSpaces();}};
+  $('b-sp-add').onclick=()=>{snap(); const s=newSpace({level:ui.spLv==='ALL'?'':ui.spLv,occ:true}); S.spaces.push(s); ui.spSel=s.id; renderAll();};
+  const det=$('sp-detail');
+  det.addEventListener('change',e=>{
+    const s=spaceById(ui.spSel); if(!s) return; const t=e.target; snap();
+    if(t.dataset.f){ s[t.dataset.f]= t.type==='checkbox'?t.checked:t.value; }
+    const tr=t.closest('tr[data-it]');
+    if(tr){ const it=s.items.find(i=>i.id===+tr.dataset.it);
+      if(t.dataset.i==='method'){ it.method=t.value; it.p={}; }
+      else if(t.dataset.i==='dir'){ it.dir=t.value; S.wires=S.wires.filter(w=>!((w.to.p==='i:'+it.id)||(w.from.p==='i:'+it.id))); }
+      else if(t.dataset.i) it[t.dataset.i]=t.value;
+      else if(t.dataset.p) it.p[t.dataset.p]=t.value;
+    }
+    renderAll();
+  });
+  det.addEventListener('click',e=>{
+    const s=spaceById(ui.spSel); if(!s) return; const t=e.target;
+    if(t.id==='b-it-add'){ snap(); s.items.push(newItem({name:'新規項目',dir:'E',method:'direct',p:{}})); renderAll(); }
+    if(t.id==='b-it-def'){ if(!confirm('換気項目を既定セットで置き換えます（接続も解除）')) return; snap(); s.items.forEach(it=>S.wires=S.wires.filter(w=>w.to.p!=='i:'+it.id&&w.from.p!=='i:'+it.id)); s.items=(s.occ?S.settings.defaults.occ:S.settings.defaults.non).map(newItem); renderAll(); }
+    if(t.dataset.del){ snap(); const id=+t.dataset.del; s.items=s.items.filter(i=>i.id!==id); S.wires=S.wires.filter(w=>w.to.p!=='i:'+id&&w.from.p!=='i:'+id); renderAll(); }
+    if(t.id==='b-sp-del'){ if(!confirm(`「${s.name}」を削除しますか`)) return; snap(); const n=nodeOfSpace(s.id); if(n) removeNode(n.id); S.spaces=S.spaces.filter(x=>x!==s); ui.spSel=null; renderAll(); }
+  });
+  // CSV
+  const COLS=['番号','名前','レベル','面積','天井高','階高','容積','居室(0/1)'];
+  $('b-csv-tpl').onclick=()=>download('spaces_template.csv','﻿'+COLS.join(',')+'\r\n101,事務室,1F,120,2.7,4.0,,1\r\n','text/csv');
+  $('b-csv-imp').onclick=()=>{$('f-csv').value='';$('f-csv').click();};
+  $('f-csv').onchange=e=>{
+    const f=e.target.files[0]; if(!f) return; const rd=new FileReader();
+    rd.onload=()=>{
+      const rows=rd.result.replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim()).map(parseCsv);
+      if(rows.length&&isNaN(parseFloat(rows[0][3]))) rows.shift();
+      snap(); let add=0,upd=0;
+      rows.forEach(c=>{
+        const o={no:c[0]||'',name:c[1]||'',level:c[2]||'',area:c[3]||'',ch:c[4]||'',fh:c[5]||'',vol:c[6]||'',occ:c[7]==='1'};
+        const ex=S.spaces.find(s=>o.no?s.no===o.no&&s.level===o.level:s.name===o.name&&s.level===o.level);
+        if(ex){ Object.assign(ex,{name:o.name,area:o.area,ch:o.ch,fh:o.fh,vol:o.vol,occ:o.occ}); upd++; } else { S.spaces.push(newSpace(o)); add++; }
+      });
+      renderAll(); toast(`追加 ${add} / 更新 ${upd}`);
+    };
+    rd.readAsText(f,'UTF-8');
+  };
+  $('b-calc-csv').onclick=()=>{ download('ventilation_calc.csv','﻿'+calcRows().map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv'); toast('計算書CSVを出力しました'); };
+  $('b-calc-print').onclick=()=>{ buildPrint(); window.print(); };
+}
+function parseCsv(line){ const r=[];let c='',q=false; for(let i=0;i<line.length;i++){const ch=line[i]; if(ch==='"'){ if(q&&line[i+1]==='"'){c+='"';i++;} else q=!q; } else if(ch===','&&!q){r.push(c.trim());c='';} else c+=ch;} r.push(c.trim()); return r; }
+function csvCell(v){ v=String(v??''); return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+
+// ===================== 換気計算書 =====================
+function calcRows(){
+  const rows=[['階','番号','室名','面積m2','天井高m','容積m3','居室','換気項目','区分','算定方法','算定根拠','必要風量m3h','設計風量m3h','判定','接続機器']];
+  const sp=[...S.spaces].sort((a,b)=>(a.level+a.no).localeCompare(b.level+b.no));
+  sp.forEach(s=>{
+    const n=nodeOfSpace(s.id);
+    if(!s.items.length) rows.push([s.level,s.no,s.name,s.area,s.ch,vol(s).toFixed(1),s.occ?'○':'','','','','','','','','']);
+    s.items.forEach(it=>{ const r=itemReq(s,it), f=itemFlow(s,it);
+      rows.push([s.level,s.no,s.name,s.area,s.ch,vol(s).toFixed(1),s.occ?'○':'',it.name,it.dir==='S'?'給気':'排気',METHODS[it.method].label,itemBasis(s,it),Math.round(r),Math.round(f),f>=r-0.5?'OK':'不足',connTags(n,'i:'+it.id)]);
+    });
+  });
+  return rows;
+}
+function buildPrint(){
+  const rows=calcRows(), hd=rows.shift(), lv=levelOrder().concat(['']);
+  let h=`<h1>換気計算書</h1><div>出力日 ${new Date().toLocaleDateString('ja-JP')}</div>`;
+  lv.forEach(l=>{
+    const rs=rows.filter(r=>r[0]===l); if(!rs.length) return;
+    h+=`<h2>${esc(l||'階未設定')}</h2><table><thead><tr>${hd.slice(1).map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`;
+    let pk=null, sS=0,sE=0;
+    rs.forEach(r=>{ const k=r[1]+r[2], first=k!==pk; pk=k;
+      h+=`<tr>${r.slice(1).map((c,i)=>{ if(i<6&&!first) return '<td></td>'; return `<td class="${[2,3,4,10,11].includes(i)?'r':''}">${esc(c)}</td>`; }).join('')}</tr>`;
+      if(r[8]==='給気') sS+=+r[12]||0; if(r[8]==='排気') sE+=+r[12]||0; });
+    h+=`<tr class="sub"><td colspan="10">${esc(l)} 小計（設計風量）</td><td colspan="4">給気 ${sS.toLocaleString()} / 排気 ${sE.toLocaleString()} m³/h</td></tr></tbody></table>`;
+  });
+  $('print').innerHTML=h;
+}
+
+// ===================== AIRFLOW =====================
+function nodeH(n){ const p=ports(n); return HDR+Math.max(p.ins.length,p.outs.length,1)*ROW+FOOT; }
+function portPos(n,key,side){
+  const p=ports(n), arr=side==='in'?p.ins:p.outs, i=arr.findIndex(q=>q.key===key);
+  return {x:n.x+(side==='in'?0:NODE_W), y:n.y+HDR+i*ROW+ROW/2};
+}
+function visible(n){ return ui.cvLv==='ALL'||n.level===ui.cvLv; }
+function nodeTitle(n){ if(n.kind==='space'){const s=spaceById(n.ref); return s?`${s.no} ${s.name}`:'(削除済)';} return n.tag||n.kind; }
+function nodeColor(n){ return n.kind==='space'?'#475569':EQ[n.kind].color; }
+
+function renderFlow(){
+  lvOptions($('pal-lv'),ui.palLv); lvOptions($('cv-lv'),ui.cvLv);
+  // palette
+  $('pal-sp').innerHTML=S.spaces.filter(s=>ui.palLv==='ALL'||s.level===ui.palLv).sort((a,b)=>(a.level+a.no).localeCompare(b.level+b.no)).map(s=>{
+    const placed=!!nodeOfSpace(s.id);
+    return `<div class="pi ${placed?'placed':''}" ${placed?`data-loc="${s.id}"`:`draggable="true" data-drag='{"kind":"space","ref":${s.id}}'`}><span class="dim" style="width:22px">${esc(s.level)}</span>${esc(s.no)} ${esc(s.name)}${placed?' ✓':''}</div>`;
+  }).join('')||'<div class="msg dim">Space なし</div>';
+  $('pal-eq-list').innerHTML=Object.entries(EQ).map(([k,d])=>`<div class="pi" draggable="true" data-drag='{"kind":"${k}"}'><span class="ic" style="background:${d.color}">${k}</span>${d.label}</div>`).join('');
+  drawCanvas(); renderProp();
+  $('legend').innerHTML=Object.entries(AIR_LABEL).map(([k,l])=>`<span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="${AIR_COLOR[k]}" stroke-width="2.5"/></svg> ${l}</span>`).join('')
+    +Object.entries(ROUTES).map(([k,r])=>`<span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#334155" stroke-width="2" stroke-dasharray="${r.dash}"/></svg> ${r.label}</span>`).join('');
+}
+function drawCanvas(){
+  const {wf,res}=calc(); const vp=ui.vp;
+  const g=$('vp'); g.setAttribute('transform',`translate(${vp.x},${vp.y}) scale(${vp.k})`);
+  let h='';
+  // wires
+  S.wires.forEach(w=>{
+    const a=nodeById(w.from.n), b=nodeById(w.to.n); if(!a||!b||!visible(a)||!visible(b)) return;
+    const p0=portPos(a,w.from.p,'out'), p1=portPos(b,w.to.p,'in'), dx=Math.max(40,Math.abs(p1.x-p0.x)/2);
+    const d=`M${p0.x},${p0.y} C${p0.x+dx},${p0.y} ${p1.x-dx},${p1.y} ${p1.x},${p1.y}`;
+    const air=wireAir(w), r=ROUTES[w.route]||ROUTES.duct, sel=ui.sel&&ui.sel.t==='w'&&ui.sel.id===w.id;
+    const mx=(p0.x+3*(p0.x+dx)+3*(p1.x-dx)+p1.x)/8, my=(p0.y+p1.y)/2, lab=`${fq(wf.get(w.id))}${r.abbr?' '+r.abbr:''}`;
+    h+=`<g data-w="${w.id}" style="cursor:pointer"><path d="${d}" stroke="transparent" stroke-width="12" fill="none"/>
+      ${sel?`<path d="${d}" stroke="var(--sel)" stroke-width="7" fill="none" opacity=".5"/>`:''}
+      <path d="${d}" stroke="${AIR_COLOR[air]}" stroke-width="2.2" fill="none" stroke-dasharray="${r.dash}" marker-end="url(#arr)"/>
+      <rect x="${mx-lab.length*3.4-4}" y="${my-8}" width="${lab.length*6.8+8}" height="15" rx="3" fill="#fff" stroke="${AIR_COLOR[air]}" stroke-width=".8"/>
+      <text x="${mx}" y="${my+3}" text-anchor="middle" font-size="10" font-family="var(--mono)" fill="${AIR_COLOR[air]}">${lab}</text></g>`;
+  });
+  // nodes
+  S.nodes.forEach(n=>{
+    if(!visible(n)) return;
+    const r=res.get(n.id)||{pin:{},pout:{},warns:[]}, P=ports(n), H=nodeH(n), col=nodeColor(n);
+    const sel=ui.sel&&ui.sel.t==='n'&&ui.sel.id===n.id;
+    h+=`<g data-n="${n.id}" transform="translate(${n.x},${n.y})">
+      <rect width="${NODE_W}" height="${H}" rx="5" fill="#fff" stroke="${sel?'var(--sel)':r.warns.length?'var(--warn)':'#94a3b8'}" stroke-width="${sel?2.5:1.2}"/>
+      <path d="M0,5 a5,5 0 0 1 5,-5 h${NODE_W-10} a5,5 0 0 1 5,5 v${HDR-5} h-${NODE_W} z" fill="${col}"/>
+      <text x="7" y="15" fill="#fff" font-size="11.5" font-weight="600">${esc(nodeTitle(n))}</text>
+      <text x="${NODE_W-6}" y="15" fill="#fff" font-size="10" text-anchor="end" opacity=".85">${n.kind==='space'?'':n.kind+' · '}${esc(n.level)}</text>`;
+    P.ins.forEach((p,i)=>{ const y=HDR+i*ROW+ROW/2;
+      h+=`<text x="9" y="${y+3.5}" font-size="10" fill="#334155">${esc(p.label)}</text>
+          <text x="${NODE_W/2-4}" y="${y+3.5}" font-size="10" text-anchor="end" font-family="var(--mono)" fill="${AIR_COLOR[p.air]}">${fq(r.pin[p.key])}</text>
+          <circle data-port="in" data-key="${esc(p.key)}" cx="0" cy="${y}" r="5" fill="#fff" stroke="${AIR_COLOR[p.air]}" stroke-width="2" style="cursor:crosshair"/>`; });
+    P.outs.forEach((p,i)=>{ const y=HDR+i*ROW+ROW/2;
+      h+=`<text x="${NODE_W-9}" y="${y+3.5}" font-size="10" text-anchor="end" fill="#334155">${esc(p.label)}</text>
+          <text x="${NODE_W/2+4}" y="${y+3.5}" font-size="10" font-family="var(--mono)" fill="${AIR_COLOR[p.air]}">${fq(r.pout[p.key])}</text>
+          <circle data-port="out" data-key="${esc(p.key)}" cx="${NODE_W}" cy="${y}" r="5" fill="${AIR_COLOR[p.air]}" stroke="#fff" stroke-width="1.5" style="cursor:crosshair"/>`; });
+    let foot='';
+    if(n.kind==='space') foot=`給 ${fq(r.S)} / 排 ${fq(r.E)}${r.info?'  '+r.info:''}`;
+    else if(EQ[n.kind].louver) foot=`${fq(r.main)} m³/h${r.vel!=null?'  '+r.vel.toFixed(2)+'m/s':''}`;
+    else foot=`${EQ[n.kind].label} ${fq(r.main)} m³/h`;
+    h+=`<line x1="0" x2="${NODE_W}" y1="${H-FOOT}" y2="${H-FOOT}" stroke="#e2e8f0"/>
+      <text x="7" y="${H-6}" font-size="10" fill="${r.warns.length?'var(--warn)':'#64748b'}">${r.warns.length?'⚠ ':''}${esc(foot)}</text>
+      ${r.warns.length?`<title>${esc(r.warns.join('\n'))}</title>`:''}</g>`;
+  });
+  if(drag&&drag.t==='wire') h+=`<path d="M${drag.p0.x},${drag.p0.y} L${drag.cur.x},${drag.cur.y}" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 3" fill="none"/>`;
+  g.innerHTML=h;
+}
+function renderProp(){
+  const el=$('prop'), sel=ui.sel;
+  if(!sel){ el.innerHTML=`<h3>プロパティ</h3><div class="msg dim">ノードまたは線を選択<br><br>・左パネルから D&D で配置<br>・右側ポート(●)→左側ポート(○)へドラッグで接続<br>・ホイール: ズーム / 背景ドラッグ: パン<br>・Delete: 削除 / Ctrl+Z,Y: 元に戻す/やり直し<br>・線の右クリック: 経路種別の切替</div>`; return; }
+  const {wf,res}=calc();
+  if(sel.t==='w'){
+    const w=S.wires.find(x=>x.id===sel.id); if(!w){ui.sel=null;return renderProp();}
+    const a=nodeById(w.from.n), b=nodeById(w.to.n);
+    el.innerHTML=`<h3>接続線</h3><div class="pf"><label>区間</label><span>${esc(nodeTitle(a))} → ${esc(nodeTitle(b))}</span>
+      <label>空気種別</label><span style="color:${AIR_COLOR[wireAir(w)]}">${AIR_LABEL[wireAir(w)]}</span>
+      <label>風量</label><span>${fq(wf.get(w.id))} m³/h</span>
+      <label>経路種別</label><select data-w="route">${Object.entries(ROUTES).map(([k,r])=>`<option value="${k}" ${k===w.route?'selected':''}>${r.label}</option>`).join('')}</select>
+      <button class="full" data-act="del">削除</button></div>`;
+    return;
+  }
+  const n=nodeById(sel.id); if(!n){ui.sel=null;return renderProp();}
+  const r=res.get(n.id), warns=r.warns.length?`<div class="msg warn">${r.warns.map(esc).join('<br>')}</div>`:'';
+  if(n.kind==='space'){
+    const s=spaceById(n.ref);
+    el.innerHTML=`<h3>Space</h3><div class="pf"><label>室名</label><span>${esc(s?.no)} ${esc(s?.name)}</span><label>階</label><span>${esc(n.level)}</span>
+      <label>給気計</label><span>${fq(r.S)}</span><label>排気計</label><span>${fq(r.E)}</span><label>移動 in</label><span>${fq(r.pin.tin)}</span><label>移動 out</label><span>${fq(r.pout.tout)}</span>
+      <label>バランス</label><span>${r.info||'±0'}</span>
+      <button class="full" data-act="goto">SPACES で換気項目を編集</button><button class="full" data-act="del">キャンバスから削除</button></div>${warns}`;
+    return;
+  }
+  const d=EQ[n.kind], fm=n.fam||S.settings.fam[n.kind]||{};
+  const inp=(k,lab,u)=>`<label>${lab}</label><span><input data-n="${k}" value="${esc(n[k])}" class="num" style="width:90px"> ${u||''}</span>`;
+  el.innerHTML=`<h3>${d.label}</h3><div class="pf">
+    <label>記号</label><span><input data-n="tag" value="${esc(n.tag)}" style="width:110px"> <button data-act="tag" title="自動提案">↻</button></span>
+    <label>階</label><span><input data-n="level" value="${esc(n.level)}" style="width:60px"></span>
+    <label>計算風量</label><span>${fq(r.main)} m³/h</span>
+    ${Object.entries(r.pin).map(([k,v])=>`<label class="dim">in ${k}</label><span>${fq(v)}</span>`).join('')}
+    ${Object.entries(r.pout).map(([k,v])=>`<label class="dim">out ${k}</label><span>${fq(v)}</span>`).join('')}
+    ${n.kind==='AHU'?inp('oa','OA量','m³/h'):''}
+    ${d.louver?'':inp('q','指定風量','m³/h')}
+    ${d.louver?inp('lw','W','mm')+inp('lh','H','mm')+inp('lor','開口率','%')+inp('lvmax','許容面風速','m/s')+`<label>面風速</label><span>${r.vel!=null?r.vel.toFixed(2)+' m/s':'—'}</span>`:''}
+    <label>Family</label><span><input data-fam="family" value="${esc(fm.family)}" placeholder="既定" style="width:140px"></span>
+    <label>Type</label><span><input data-fam="type" value="${esc(fm.type)}" placeholder="既定" style="width:140px"></span>
+    <label>備考</label><span><input data-n="note" value="${esc(n.note)}" style="width:140px"></span>
+    <button class="full" data-act="del">削除</button></div>${warns}`;
+}
+function removeNode(id){ S.nodes=S.nodes.filter(n=>n.id!==id); S.wires=S.wires.filter(w=>w.from.n!==id&&w.to.n!==id); if(ui.sel&&ui.sel.id===id) ui.sel=null; }
+function deleteSel(){ const s=ui.sel; if(!s) return; snap(); if(s.t==='n') removeNode(s.id); else S.wires=S.wires.filter(w=>w.id!==s.id); ui.sel=null; renderAll(); }
+
+let drag=null;
+function toWorld(e){ const r=$('cv').getBoundingClientRect(), vp=ui.vp; return {x:(e.clientX-r.left-vp.x)/vp.k, y:(e.clientY-r.top-vp.y)/vp.k}; }
+function bindFlow(){
+  const cv=$('cv');
+  $('pal-lv').onchange=e=>{ui.palLv=e.target.value;renderFlow();};
+  $('cv-lv').onchange=e=>{ui.cvLv=e.target.value;renderFlow();};
+  $('b-undo').onclick=undo; $('b-redo').onclick=redo;
+  $('b-fit').onclick=fit;
+  document.addEventListener('dragstart',e=>{ const d=e.target.closest&&e.target.closest('[data-drag]'); if(d) e.dataTransfer.setData('text/plain',d.dataset.drag); });
+  $('pal').addEventListener('click',e=>{ const d=e.target.closest('[data-loc]'); if(!d) return; const n=nodeOfSpace(+d.dataset.loc); if(n){ ui.cvLv='ALL'; ui.sel={t:'n',id:n.id}; const r=cv.getBoundingClientRect(); ui.vp.x=r.width/2-(n.x+NODE_W/2)*ui.vp.k; ui.vp.y=r.height/2-n.y*ui.vp.k; renderFlow(); }});
+  const wrap=$('cv-wrap');
+  wrap.addEventListener('dragover',e=>e.preventDefault());
+  wrap.addEventListener('drop',e=>{
+    e.preventDefault(); let d; try{ d=JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
+    const p=toWorld(e); snap();
+    const level = d.kind==='space'? spaceById(d.ref).level : (ui.cvLv!=='ALL'?ui.cvLv:'');
+    const n={id:nid(),kind:d.kind,ref:d.ref||null,x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10,level,tag:'',q:'',oa:'',lw:'',lh:'',lor:40,lvmax:d.kind==='OAG'?2.5:3.5,fam:null,note:''};
+    if(d.kind!=='space') n.tag=nextTag(d.kind,level,n);
+    S.nodes.push(n); ui.sel={t:'n',id:n.id}; renderAll();
+  });
+  cv.addEventListener('pointerdown',e=>{
+    const port=e.target.closest('[data-port]'), ng=e.target.closest('[data-n]'), wg=e.target.closest('[data-w]');
+    if(e.button===2) return;
+    if(port&&ng&&port.dataset.port==='out'){
+      const n=nodeById(+ng.dataset.n); drag={t:'wire',n,key:port.dataset.key,p0:portPos(n,port.dataset.key,'out'),cur:toWorld(e)}; cv.setPointerCapture(e.pointerId); return;
+    }
+    if(ng){ const n=nodeById(+ng.dataset.n), p=toWorld(e); ui.sel={t:'n',id:n.id}; drag={t:'node',n,ox:p.x-n.x,oy:p.y-n.y,moved:false}; cv.setPointerCapture(e.pointerId); renderFlow(); return; }
+    if(wg){ ui.sel={t:'w',id:+wg.dataset.w}; renderFlow(); return; }
+    ui.sel=null; drag={t:'pan',sx:e.clientX,sy:e.clientY,vx:ui.vp.x,vy:ui.vp.y,moved:false}; cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove',e=>{
+    if(!drag) return;
+    if(drag.t==='pan'){ ui.vp.x=drag.vx+e.clientX-drag.sx; ui.vp.y=drag.vy+e.clientY-drag.sy; drag.moved=true; drawCanvas(); }
+    if(drag.t==='node'){ const p=toWorld(e); if(!drag.moved) snap(); drag.moved=true; drag.n.x=Math.round((p.x-drag.ox)/10)*10; drag.n.y=Math.round((p.y-drag.oy)/10)*10; drawCanvas(); }
+    if(drag.t==='wire'){ drag.cur=toWorld(e); drawCanvas(); }
+  });
+  cv.addEventListener('pointerup',e=>{
+    if(drag&&drag.t==='wire'){
+      const el=document.elementFromPoint(e.clientX,e.clientY), port=el&&el.closest('[data-port="in"]'), ng=el&&el.closest('[data-n]');
+      if(port&&ng){ const b=nodeById(+ng.dataset.n), key=port.dataset.key, a=drag.n;
+        const err=checkWire(a,drag.key,b,key);
+        if(err) toast(err);
+        else { snap(); const tr=drag.key==='tout'; S.wires.push({id:nid(),from:{n:a.id,p:drag.key},to:{n:b.id,p:key},route:tr?'uc':'duct'}); }
+      }
+    }
+    if(drag&&drag.t==='node'&&drag.moved) autosave();
+    if(drag&&drag.t==='pan'&&!drag.moved) renderProp();
+    drag=null; renderFlow();
+  });
+  cv.addEventListener('contextmenu',e=>{
+    const wg=e.target.closest('[data-w]'); e.preventDefault(); if(!wg) return;
+    const w=S.wires.find(x=>x.id===+wg.dataset.w), ks=Object.keys(ROUTES);
+    snap(); w.route=ks[(ks.indexOf(w.route)+1)%ks.length]; ui.sel={t:'w',id:w.id}; renderAll(); toast('経路: '+ROUTES[w.route].label);
+  });
+  cv.addEventListener('wheel',e=>{
+    e.preventDefault(); const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top, vp=ui.vp;
+    const k=Math.min(2.5,Math.max(.25,vp.k*(e.deltaY<0?1.1:1/1.1)));
+    vp.x=mx-(mx-vp.x)*k/vp.k; vp.y=my-(my-vp.y)*k/vp.k; vp.k=k; drawCanvas();
+  },{passive:false});
+  $('prop').addEventListener('change',e=>{
+    const t=e.target, s=ui.sel; if(!s) return; snap();
+    if(s.t==='w'){ S.wires.find(w=>w.id===s.id).route=t.value; }
+    else { const n=nodeById(s.id);
+      if(t.dataset.n){ n[t.dataset.n]=t.value; }
+      if(t.dataset.fam){ n.fam=n.fam||{...S.settings.fam[n.kind]}; n.fam[t.dataset.fam]=t.value; }
+    }
+    renderAll();
+  });
+  $('prop').addEventListener('click',e=>{
+    const a=e.target.dataset.act; if(!a) return;
+    if(a==='del') deleteSel();
+    if(a==='tag'){ snap(); const n=nodeById(ui.sel.id); n.tag=nextTag(n.kind,n.level,n); renderAll(); }
+    if(a==='goto'){ ui.spSel=nodeById(ui.sel.id).ref; setView('spaces'); }
+  });
+}
+function checkWire(a,ak,b,bk){
+  if(a===b) return '同じノードには接続できません';
+  if(S.wires.some(w=>w.from.n===a.id&&w.from.p===ak&&w.to.n===b.id&&w.to.p===bk)) return '既に接続されています';
+  const tr=ak==='tout', tin=bk==='tin';
+  if(tr!==tin) return '室間移動は 移動 out → 移動 in のみ接続できます';
+  if(a.kind==='space'&&!tr&&b.kind==='space') return 'Space 同士は室間移動ポートで接続してください';
+  if(b.kind==='space'&&!tin&&ports(a).outs.find(p=>p.key===ak)?.air!=='SA') return 'Space の給気項目には SA を接続してください';
+  if(bk==='OA'&&a.kind!=='OAG') return 'OA ポートには給気ガラリを接続してください';
+  return '';
+}
+function fit(){
+  const ns=S.nodes.filter(visible); if(!ns.length) return;
+  const r=$('cv').getBoundingClientRect();
+  const x0=Math.min(...ns.map(n=>n.x)), y0=Math.min(...ns.map(n=>n.y)), x1=Math.max(...ns.map(n=>n.x+NODE_W)), y1=Math.max(...ns.map(n=>n.y+nodeH(n)));
+  const k=Math.min(1.5,Math.max(.25,Math.min((r.width-80)/(x1-x0),(r.height-120)/(y1-y0))));
+  ui.vp={k,x:(r.width-(x1-x0)*k)/2-x0*k,y:(r.height-(y1-y0)*k)/2-y0*k+20}; drawCanvas();
+}
+
+// ===================== LISTS =====================
+function renderLists(){
+  const {res}=calc(); const lv=levelOrder();
+  const sortN=a=>a.sort((p,q)=>(lv.indexOf(p.level)-lv.indexOf(q.level))||p.tag.localeCompare(q.tag));
+  const dup=t=>S.nodes.filter(n=>n.tag&&n.tag===t).length>1;
+  const famCell=n=>{const f=n.fam||S.settings.fam[n.kind]||{}; const own=!!n.fam; return `<span class="${own?'':'dim'}">${esc(f.family||'—')} : ${esc(f.type||'—')}</span>`;};
+  const spaceNames=n=>[...new Set(S.wires.filter(w=>w.from.n===n.id||w.to.n===n.id).map(w=>nodeById(w.from.n===n.id?w.to.n:w.from.n)).filter(o=>o&&o.kind==='space').map(o=>spaceById(o.ref)?.name))].join(', ');
+  const eqs=sortN(S.nodes.filter(n=>n.kind!=='space'&&!EQ[n.kind].louver));
+  let h=`<table class="t"><thead><tr><th>記号</th><th>種別</th><th>階</th><th>系統の対象 Space</th><th class="r">SA</th><th class="r">OA</th><th class="r">RA</th><th class="r">EA</th><th class="r">指定風量</th><th>Family : Type</th><th>判定</th><th>備考</th></tr></thead><tbody>`;
+  eqs.forEach(n=>{ const r=res.get(n.id), v=k=>fq((r.pout[k]??0)||(r.pin[k]??0));
+    h+=`<tr data-n="${n.id}"><td><input data-k="tag" value="${esc(n.tag)}"> ${dup(n.tag)?'<span class="err">重複</span>':''}</td><td>${EQ[n.kind].label}</td><td><input data-k="level" value="${esc(n.level)}" style="width:50px"></td>
+      <td>${esc(spaceNames(n))}</td><td class="r">${v('SA')}</td><td class="r">${v('OA')}</td><td class="r">${v('RA')}</td><td class="r">${n.kind==='EF'?fq(r.pout.EA):v('EA')}</td>
+      <td class="r"><input data-k="q" class="num" value="${esc(n.q)}"></td><td>${famCell(n)}</td><td>${r.warns.length?`<span class="warn">${esc(r.warns.join(' / '))}</span>`:'<span class="ok">OK</span>'}</td><td><input data-k="note" value="${esc(n.note)}"></td></tr>`; });
+  $('ls-eq').innerHTML=h+'</tbody></table>'+(eqs.length?'':'<div class="msg dim">機器なし</div>');
+  const lvs=sortN(S.nodes.filter(n=>n.kind!=='space'&&EQ[n.kind].louver));
+  h=`<table class="t"><thead><tr><th>記号</th><th>種別</th><th>階</th><th class="r">風量</th><th class="r">W mm</th><th class="r">H mm</th><th class="r">開口率 %</th><th class="r">面風速 m/s</th><th class="r">許容 m/s</th><th>Family : Type</th><th>判定</th><th>備考</th></tr></thead><tbody>`;
+  lvs.forEach(n=>{ const r=res.get(n.id);
+    h+=`<tr data-n="${n.id}"><td><input data-k="tag" value="${esc(n.tag)}"> ${dup(n.tag)?'<span class="err">重複</span>':''}</td><td>${EQ[n.kind].label}</td><td><input data-k="level" value="${esc(n.level)}" style="width:50px"></td>
+      <td class="r">${fq(r.main)}</td><td class="r"><input data-k="lw" class="num" value="${esc(n.lw)}"></td><td class="r"><input data-k="lh" class="num" value="${esc(n.lh)}"></td><td class="r"><input data-k="lor" class="num" value="${esc(n.lor)}"></td>
+      <td class="r ${r.vel>num(n.lvmax)?'err':''}">${r.vel!=null?r.vel.toFixed(2):'—'}</td><td class="r"><input data-k="lvmax" class="num" value="${esc(n.lvmax)}"></td><td>${famCell(n)}</td>
+      <td>${r.warns.length?`<span class="warn">${esc(r.warns.join(' / '))}</span>`:'<span class="ok">OK</span>'}</td><td><input data-k="note" value="${esc(n.note)}"></td></tr>`; });
+  $('ls-lv').innerHTML=h+'</tbody></table>'+(lvs.length?'':'<div class="msg dim">ガラリなし</div>');
+}
+function bindLists(){
+  $('v-lists').addEventListener('change',e=>{ const t=e.target, tr=t.closest('tr[data-n]'); if(!tr||!t.dataset.k) return; snap(); nodeById(+tr.dataset.n)[t.dataset.k]=t.value; renderAll(); });
+  $('b-renum').onclick=()=>{
+    const pv=renumberPreview().filter(x=>x.old!==x.nw);
+    if(!pv.length){ toast('変更はありません'); return; }
+    modal('一括付番プレビュー（階 → 系統図の上から順）',`<table class="t"><thead><tr><th>種別</th><th>階</th><th>現在</th><th>→ 新記号</th></tr></thead><tbody>${pv.map(x=>`<tr><td>${EQ[x.n.kind].label}</td><td>${esc(x.n.level)}</td><td>${esc(x.old)}</td><td><b>${esc(x.nw)}</b></td></tr>`).join('')}</tbody></table>`,
+      ()=>{ snap(); pv.forEach(x=>x.n.tag=x.nw); renderAll(); toast(pv.length+'件を付番しました'); });
+  };
+}
+
+// ===================== SETTINGS =====================
+function renderSettings(){
+  const st=S.settings;
+  const setRows=key=>st.defaults[key].map((t,i)=>`<tr data-set="${key}" data-i="${i}"><td><input data-d="name" value="${esc(t.name)}" style="width:100px"></td>
+    <td><select data-d="dir"><option value="S" ${t.dir==='S'?'selected':''}>給気</option><option value="E" ${t.dir==='E'?'selected':''}>排気</option></select></td>
+    <td><select data-d="method">${Object.entries(METHODS).map(([k,m])=>`<option value="${k}" ${k===t.method?'selected':''}>${m.label}</option>`).join('')}</select></td>
+    <td><div class="params">${METHODS[t.method].params.map(([k,l,u])=>`<span>${l}</span><input class="num" style="width:52px" data-dp="${k}" value="${esc(t.p[k]??'')}"><span>${u}</span>`).join('')}</div></td>
+    <td><button data-ddel="${key}:${i}">✕</button></td></tr>`).join('');
+  const setTbl=(key,title)=>`<div class="pane"><h2>既定の換気項目セット — ${title}<span class="sp"></span><button data-dadd="${key}">＋</button></h2>
+    <table class="t"><thead><tr><th>名称</th><th>区分</th><th>算定方法</th><th>パラメータ</th><th></th></tr></thead><tbody>${setRows(key)}</tbody></table></div>`;
+  $('v-settings').innerHTML=`<div class="grid2">${setTbl('occ','居室')}${setTbl('non','非居室')}</div>
+    <div class="pane"><h2>記号・Revit ファミリ マッピング</h2>
+    <div class="pf" style="grid-template-columns:auto auto auto auto;justify-content:start">
+      <label>階を含める</label><input type="checkbox" data-num="withLevel" ${st.numbering.withLevel?'checked':''}>
+      <label>連番の桁数</label><input class="num" data-num="digits" value="${esc(st.numbering.digits)}" style="width:40px">
+      <span class="full dim">例: ${esc(fmtTag('SF','2F',1))}</span>
+    </div>
+    <table class="t"><thead><tr><th>種別</th><th>接頭辞</th><th>Family</th><th>Type</th></tr></thead><tbody>
+    ${Object.entries(EQ).map(([k,d])=>`<tr data-kind="${k}"><td>${d.label}</td><td><input data-pf value="${esc(st.prefix[k])}" style="width:60px"></td>
+      <td><input data-fm="family" value="${esc(st.fam[k].family)}" style="width:220px"></td><td><input data-fm="type" value="${esc(st.fam[k].type)}" style="width:180px"></td></tr>`).join('')}
+    </tbody></table>
+    <div class="msg"><button id="b-map-exp">マッピング JSON 出力</button> <button id="b-map-imp">マッピング JSON 読込</button><input type="file" id="f-map" accept=".json" hidden>
+    <span class="dim">　各機器・ガラリはここでの既定を継承し、AIRFLOW のプロパティで個別に上書きできます。</span></div></div>`;
+}
+function bindSettings(){
+  const v=$('v-settings');
+  v.addEventListener('change',e=>{
+    const t=e.target, st=S.settings; snap();
+    const tr=t.closest('tr');
+    if(t.dataset.d||t.dataset.dp){ const it=st.defaults[tr.dataset.set][+tr.dataset.i]; if(t.dataset.d==='method'){it.method=t.value;it.p={};} else if(t.dataset.d) it[t.dataset.d]=t.value; else it.p[t.dataset.dp]=num(t.value); }
+    if(t.dataset.num) st.numbering[t.dataset.num]= t.type==='checkbox'?t.checked:t.value;
+    if(t.hasAttribute('data-pf')) st.prefix[tr.dataset.kind]=t.value;
+    if(t.dataset.fm) st.fam[tr.dataset.kind][t.dataset.fm]=t.value;
+    renderAll();
+  });
+  v.addEventListener('click',e=>{
+    const t=e.target, st=S.settings;
+    if(t.dataset.dadd){ snap(); st.defaults[t.dataset.dadd].push({name:'新規項目',dir:'E',method:'ach',p:{n:1}}); renderAll(); }
+    if(t.dataset.ddel){ snap(); const [k,i]=t.dataset.ddel.split(':'); st.defaults[k].splice(+i,1); renderAll(); }
+    if(t.id==='b-map-exp') download('airflow_mapping.json',JSON.stringify({prefix:st.prefix,fam:st.fam},null,2),'application/json');
+    if(t.id==='b-map-imp'){ $('f-map').value=''; $('f-map').click(); }
+  });
+  v.addEventListener('input',()=>{});
+  document.addEventListener('change',e=>{
+    if(e.target.id!=='f-map') return; const f=e.target.files[0]; if(!f) return;
+    f.text().then(tx=>{ try{ const d=JSON.parse(tx); snap(); Object.assign(S.settings.prefix,d.prefix||{}); Object.keys(d.fam||{}).forEach(k=>{ if(S.settings.fam[k]) S.settings.fam[k]=d.fam[k]; }); renderAll(); toast('マッピングを読み込みました'); }catch(_){ toast('読込に失敗しました'); } });
+  });
+}
+
+// ===================== modal / 起動 =====================
+function modal(title,body,onOk){ $('m-title').textContent=title; $('m-body').innerHTML=body; $('modal').classList.add('on'); $('m-ok').onclick=()=>{ $('modal').classList.remove('on'); onOk&&onOk(); }; $('m-cancel').onclick=()=>$('modal').classList.remove('on'); }
+function init(){
+  let saved=null; try{ saved=localStorage.getItem('airflow-mock'); }catch(e){}
+  if(saved){ try{ S=JSON.parse(saved); }catch(e){ sample(); } } else sample();
+  document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+  $('b-sample').onclick=()=>{ if(confirm('サンプルデータで置き換えます')){ sample(); renderAll(); if(ui.view==='flow') fit(); } };
+  $('b-save').onclick=()=>{ download('airflow_project.json',JSON.stringify(S,null,1),'application/json'); toast('JSONを保存しました'); };
+  $('b-load').onclick=()=>{ $('f-json').value=''; $('f-json').click(); };
+  $('f-json').onchange=e=>{ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const d=JSON.parse(t); if(!d.spaces||!d.nodes) throw 0; snap(); S=d; ui.sel=null; renderAll(); toast('読み込みました'); }catch(_){ toast('読込に失敗しました'); } }); };
+  document.addEventListener('keydown',e=>{
+    if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); }
+    else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){ e.preventDefault(); redo(); }
+    else if((e.key==='Delete'||e.key==='Backspace')&&ui.view==='flow'){ e.preventDefault(); deleteSel(); }
+  });
+  bindSpaces(); bindFlow(); bindLists(); bindSettings();
+  renderAll();
+  let fitted=false; document.querySelector('[data-v="flow"]').addEventListener('click',()=>{ if(!fitted){ fitted=true; fit(); } });
+}
+init();
+</script>
+</body>
+</html>
