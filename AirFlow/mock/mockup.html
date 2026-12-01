@@ -153,6 +153,8 @@ table.t tbody tr:hover td{background:#f5f8ff;cursor:pointer}
         表示階 <select id="cv-lv"></select>
         <button id="b-undo" title="Ctrl+Z">↶</button><button id="b-redo" title="Ctrl+Y">↷</button>
         <button id="b-fit">全体</button>
+        <span style="width:6px"></span><button id="b-layout" title="表示中のノードを流れの順に整列">⊞ 整列</button>
+        間隔 <select id="cv-gap"><option value="0.7">狭</option><option value="1" selected>標準</option><option value="1.5">広</option><option value="2">特広</option></select>
       </div>
       <div id="legend"></div>
     </div>
@@ -178,7 +180,8 @@ table.t tbody tr:hover td{background:#f5f8ff;cursor:pointer}
 const EQ = {
   SF :{label:'給気ファン',      ins:['OA'],      outs:['SA'],      color:'#2563eb', main:'SA'},
   EF :{label:'排気ファン',      ins:['EA'],      outs:['EA'],      color:'#c2410c', main:'EA'},
-  HEX:{label:'全熱交換器',      ins:['OA','RA'], outs:['SA','EA'], color:'#4d7c0f', main:'SA'},
+  HEX:{label:'全熱交換器',      ins:['OA'],      outs:['SA'],      color:'#4d7c0f', main:'SA', side:'給気側'},
+  HEXE:{label:'全熱交換器',     ins:['RA'],      outs:['EA'],      color:'#4d7c0f', main:'EA', side:'排気側', hidden:true, base:'HEX'},
   OAC:{label:'外調機',          ins:['OA'],      outs:['SA'],      color:'#7c3aed', main:'SA'},
   OHP:{label:'外気処理エアコン', ins:['OA'],      outs:['SA'],      color:'#0f766e', main:'SA'},
   AHU:{label:'AHU',            ins:['OA','RA'], outs:['SA','EA'], color:'#1e40af', main:'SA'},
@@ -201,7 +204,15 @@ function termInfo(n,Q){
   const vel = area>0&&Q>0? Q/3600/area : null;
   return {size, or:num(t.or), vmax:num(t.vmax), vel, over: vel!=null&&vel>num(t.vmax)};
 }
-function mapOf(kind){ return S.settings.fam[kind]||{family:'',type:''}; }
+function mapOf(kind){ kind=EQ[kind]&&EQ[kind].base||kind; return S.settings.fam[kind]||{family:'',type:''}; }
+const SYNC_KEYS=['tag','level','note'];
+function setField(n,k,v){ n[k]=v; const pr=n.pair&&nodeById(n.pair); if(pr&&SYNC_KEYS.includes(k)) pr[k]=v; }
+function addEquip(kind,x,y,level){
+  const n={id:nid(),kind,x,y,level,ref:null,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''};
+  n.tag=nextTag(kind,level,n); S.nodes.push(n);
+  if(kind==='HEX'){ const e={...n,id:nid(),kind:'HEXE',x:x+480}; n.pair=e.id; e.pair=n.id; S.nodes.push(e); }
+  return n;
+}
 function ensureSettings(){
   const st=S.settings;
   st.term=st.term||{};
@@ -283,19 +294,19 @@ function sample(){
   W(n1K,'tout',n1R,'tin','dg'); W(n1J,'tout',n1R,'tin','dg'); W(n1R,'tout',n1T,'tin','uc');
   W(n1T,it(s1T,0),ef1,'EA'); W(ef1,'EA',eag1,'EA');
   // 2F
-  const oag2=N('OAG','OAG-201',20,300,'2F',{lw:1200,lh:600}), hex2=N('HEX','HEX-201',240,300,'2F',{q:500});
-  const n2B=SP(s2B,480,280), n2C=SP(s2C,480,380), eag2=N('EAG','EAG-201',720,300,'2F',{lw:600,lh:600});
+  const oag2=N('OAG','OAG-201',20,300,'2F',{lw:1200,lh:600}), hex2=N('HEX','HEX-201',240,300,'2F',{q:500}), hex2e=N('HEXE','HEX-201',720,300,'2F',{q:500}); hex2.pair=hex2e.id; hex2e.pair=hex2.id;
+  const n2B=SP(s2B,480,280), n2C=SP(s2C,480,380), eag2=N('EAG','EAG-201',960,300,'2F',{lw:600,lh:600});
   W(oag2,'OA',hex2,'OA'); W(hex2,'SA',n2B,it(s2B,0)); W(hex2,'SA',n2C,it(s2C,0));
-  W(n2B,it(s2B,1),hex2,'RA'); W(n2C,it(s2C,1),hex2,'RA'); W(hex2,'EA',eag2,'EA');
+  W(n2B,it(s2B,1),hex2e,'RA'); W(n2C,it(s2C,1),hex2e,'RA'); W(hex2e,'EA',eag2,'EA');
   // 3F
   const oag3=N('OAG','OAG-301',20,600,'3F',{lw:1200,lh:600}), ohu3=N('OAC','OHU-301',240,540,'3F',{q:2100});
   const n3J1=SP(s3J1,480,520), n3J2=SP(s3J2,480,620), n3R=SP(s3R,720,560);
   const ef3=N('EF','EF-301',960,540,'3F',{q:1600}), ef3b=N('EF','EF-302',960,640,'3F'), eag3=N('EAG','EAG-301',1200,600,'3F',{lw:1200,lh:600});
-  const hex3=N('HEX','HEX-301',240,740,'3F',{q:1050}), n3J3=SP(s3J3,480,740);
+  const hex3=N('HEX','HEX-301',240,740,'3F',{q:1050}), hex3e=N('HEXE','HEX-301',960,740,'3F',{q:1050}), n3J3=SP(s3J3,480,740); hex3.pair=hex3e.id; hex3e.pair=hex3.id;
   W(oag3,'OA',ohu3,'OA'); W(ohu3,'SA',n3J1,it(s3J1,0)); W(ohu3,'SA',n3J2,it(s3J2,0));
   W(n3J1,'tout',n3R,'tin','pass'); W(n3J2,'tout',n3R,'tin','pass');
   W(n3R,it(s3R,0),ef3,'EA'); W(n3R,it(s3R,1),ef3b,'EA'); W(ef3,'EA',eag3,'EA'); W(ef3b,'EA',eag3,'EA');
-  W(oag3,'OA',hex3,'OA'); W(hex3,'SA',n3J3,it(s3J3,0)); W(n3J3,it(s3J3,1),hex3,'RA'); W(hex3,'EA',eag3,'EA');
+  W(oag3,'OA',hex3,'OA'); W(hex3,'SA',n3J3,it(s3J3,0)); W(n3J3,it(s3J3,1),hex3e,'RA'); W(hex3e,'EA',eag3,'EA');
   undoStack=[]; redoStack=[]; ui.spSel=s1K.id; ui.sel=null;
 }
 
@@ -303,7 +314,7 @@ function sample(){
 function snap(){ undoStack.push(JSON.stringify(S)); if(undoStack.length>100) undoStack.shift(); redoStack=[]; }
 function undo(){ if(!undoStack.length) return; redoStack.push(JSON.stringify(S)); S=JSON.parse(undoStack.pop()); ui.sel=null; renderAll(); }
 function redo(){ if(!redoStack.length) return; undoStack.push(JSON.stringify(S)); S=JSON.parse(redoStack.pop()); ui.sel=null; renderAll(); }
-function autosave(){ try{ localStorage.setItem('airflow-mock-v2', JSON.stringify(S)); }catch(e){} }
+function autosave(){ try{ localStorage.setItem('airflow-mock-v3', JSON.stringify(S)); }catch(e){} }
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('on'),1800); }
 function download(name, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); }
 
@@ -373,7 +384,7 @@ function calc(){
       const it=s.items.find(i=>'i:'+i.id===k); return it?itemFlow(s,it):0;
     }
     if(n.kind==='EF') return sumIn(n.id,'EA');
-    if(n.kind==='HEX') return sumIn(n.id,'RA');
+    if(n.kind==='HEXE') return sumIn(n.id,'RA');
     if(n.kind==='AHU') return Math.max(0,num(n.oa)+sumIn(n.id,'RA')-sumOut(n.id,'SA'));
     return 0;
   };
@@ -442,12 +453,12 @@ function fmtTag(kind,level,i){
   return st.numbering.withLevel&&level? `${p}-${level}-${d}` : `${p}-${d}`;
 }
 function nextTag(kind,level,self){
-  const used=new Set(S.nodes.filter(n=>n!==self).map(n=>n.tag));
+  const used=new Set(S.nodes.filter(n=>n!==self&&!(self&&n.id===self.pair)).map(n=>n.tag));
   for(let i=1;;i++){ const t=fmtTag(kind,level,i); if(!used.has(t)) return t; }
 }
 function renumberPreview(){
   const lv=levelOrder(), out=[];
-  Object.keys(EQ).forEach(k=>{
+  Object.keys(EQ).filter(k=>!EQ[k].hidden).forEach(k=>{
     const ns=S.nodes.filter(n=>n.kind===k).sort((a,b)=>(lv.indexOf(a.level)-lv.indexOf(b.level))||(a.y-b.y)||(a.x-b.x));
     const cnt={};
     ns.forEach(n=>{
@@ -622,7 +633,7 @@ function renderFlow(){
     const placed=!!nodeOfSpace(s.id);
     return `<div class="pi ${placed?'placed':''}" ${placed?`data-loc="${s.id}"`:`draggable="true" data-drag='{"kind":"space","ref":${s.id}}'`}><span class="dim" style="width:22px">${esc(s.level)}</span>${esc(s.no)} ${esc(s.name)}${placed?' ✓':''}</div>`;
   }).join('')||'<div class="msg dim">Space なし</div>';
-  $('pal-eq-list').innerHTML=Object.entries(EQ).map(([k,d])=>`<div class="pi" draggable="true" data-drag='{"kind":"${k}"}'><span class="ic" style="background:${d.color}">${k}</span>${d.label}</div>`).join('');
+  $('pal-eq-list').innerHTML=Object.entries(EQ).filter(([k,d])=>!d.hidden).map(([k,d])=>`<div class="pi" draggable="true" data-drag='{"kind":"${k}"}'><span class="ic" style="background:${d.color}">${k}</span>${d.label}</div>`).join('');
   drawCanvas(); renderProp();
   $('legend').innerHTML=Object.entries(AIR_LABEL).map(([k,l])=>`<span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="${AIR_COLOR[k]}" stroke-width="2.5"/></svg> ${l}</span>`).join('')
     +Object.entries(ROUTES).map(([k,r])=>`<span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#334155" stroke-width="2" stroke-dasharray="${r.dash}"/></svg> ${r.label}</span>`).join('');
@@ -644,6 +655,11 @@ function drawCanvas(){
       <rect x="${mx-lab.length*3.4-4}" y="${my-8}" width="${lab.length*6.8+8}" height="15" rx="3" fill="#fff" stroke="${AIR_COLOR[air]}" stroke-width=".8"/>
       <text x="${mx}" y="${my+3}" text-anchor="middle" font-size="10" font-family="var(--mono)" fill="${AIR_COLOR[air]}">${lab}</text></g>`;
   });
+  // 全熱交換器 給気側⇔排気側の対応線
+  S.nodes.filter(n=>n.kind==='HEX'&&n.pair).forEach(n=>{ const e=nodeById(n.pair); if(!e||!visible(n)||!visible(e)) return;
+    const a={x:n.x+NODE_W/2,y:n.y+nodeH(n)}, b={x:e.x+NODE_W/2,y:e.y+nodeH(e)}, my=Math.max(a.y,b.y)+18;
+    h+=`<path d="M${a.x},${a.y} V${my} H${b.x} V${b.y}" stroke="#4d7c0f" stroke-width="1.2" stroke-dasharray="2 3" fill="none" opacity=".7" pointer-events="none"/>
+      <text x="${(a.x+b.x)/2}" y="${my-3}" text-anchor="middle" font-size="9.5" fill="#4d7c0f">${esc(n.tag)} 給気側 ⇔ 排気側</text>`; });
   // nodes
   S.nodes.forEach(n=>{
     if(!visible(n)) return;
@@ -653,7 +669,7 @@ function drawCanvas(){
       <rect width="${NODE_W}" height="${H}" rx="5" fill="${r.term&&r.term.over?'#fef2f2':'#fff'}" stroke="${sel?'var(--sel)':r.term&&r.term.over?'var(--err)':r.warns.length?'var(--warn)':'#94a3b8'}" stroke-width="${sel?2.5:r.term&&r.term.over?2:1.2}"/>
       <path d="M0,5 a5,5 0 0 1 5,-5 h${NODE_W-10} a5,5 0 0 1 5,5 v${HDR-5} h-${NODE_W} z" fill="${col}"/>
       <text x="7" y="15" fill="#fff" font-size="11.5" font-weight="600">${esc(nodeTitle(n))}</text>
-      <text x="${NODE_W-6}" y="15" fill="#fff" font-size="10" text-anchor="end" opacity=".85">${n.kind==='space'?'':n.kind+' · '}${esc(n.level)}</text>`;
+      <text x="${NODE_W-6}" y="15" fill="#fff" font-size="10" text-anchor="end" opacity=".85">${n.kind==='space'?'':(EQ[n.kind].side?EQ[n.kind].side:n.kind)+' · '}${esc(n.level)}</text>`;
     P.ins.forEach((p,i)=>{ const y=HDR+i*ROW+ROW/2;
       h+=`<text x="9" y="${y+3.5}" font-size="10" fill="#334155">${esc(p.label)}</text>
           <text x="${NODE_W/2-4}" y="${y+3.5}" font-size="10" text-anchor="end" font-family="var(--mono)" fill="${AIR_COLOR[p.air]}">${fq(r.pin[p.key])}</text>
@@ -726,7 +742,7 @@ function renderProp(){
   }
   const d=eqDef(n), fm=mapOf(n.kind), t=r.term;
   const inp=(k,lab,u)=>`<label>${lab}</label><span><input data-n="${k}" value="${esc(n[k])}" class="num" style="width:90px"> ${u||''}</span>`;
-  el.innerHTML=`<h3>${d.label}</h3><div class="pf">
+  el.innerHTML=`<h3>${d.label}${d.side?'（'+d.side+'）':''}</h3><div class="pf">
     <label>記号</label><span><input data-n="tag" value="${esc(n.tag)}" style="width:110px"> <button data-act="tag" title="自動提案">↻</button></span>
     <label>階</label><span><input data-n="level" value="${esc(n.level)}" style="width:60px"></span>
     <label>計算風量</label><span>${fq(r.main)} m³/h</span>
@@ -742,9 +758,10 @@ function renderProp(){
     <label>Type</label><span class="dim">${esc(fm.type||'未設定')}</span>
     <span class="full dim" style="font-size:11px">Family/Type は種別ごとに SETTINGS で設定</span>
     <label>備考</label><span><input data-n="note" value="${esc(n.note)}" style="width:140px"></span>
+    ${n.pair?'<span class="full dim" style="font-size:11px">記号・階・備考は給気側/排気側で共通。削除すると両方削除</span>':''}
     <button class="full" data-act="del">削除</button></div>${warns}`;
 }
-function removeNode(id){ S.nodes=S.nodes.filter(n=>n.id!==id); S.wires=S.wires.filter(w=>w.from.n!==id&&w.to.n!==id); if(ui.sel&&ui.sel.id===id) ui.sel=null; }
+function removeNode(id){ const pr=nodeById(id)?.pair; if(pr){ const x=nodeById(pr); if(x){ x.pair=null; removeNode(pr); } } S.nodes=S.nodes.filter(n=>n.id!==id); S.wires=S.wires.filter(w=>w.from.n!==id&&w.to.n!==id); if(ui.sel&&ui.sel.id===id) ui.sel=null; }
 function deleteSel(){ const s=ui.sel; if(!s) return; snap(); if(s.t==='n') removeNode(s.id); else S.wires=S.wires.filter(w=>w.id!==s.id); ui.sel=null; renderAll(); }
 
 let drag=null;
@@ -755,6 +772,7 @@ function bindFlow(){
   $('cv-lv').onchange=e=>{ui.cvLv=e.target.value;renderFlow();};
   $('b-undo').onclick=undo; $('b-redo').onclick=redo;
   $('b-fit').onclick=fit;
+  $('b-layout').onclick=()=>{ snap(); autoLayout(+$('cv-gap').value); renderAll(); fit(); toast('整列しました（Ctrl+Z で元に戻す）'); };
   document.addEventListener('dragstart',e=>{ const d=e.target.closest&&e.target.closest('[data-drag]'); if(d) e.dataTransfer.setData('text/plain',d.dataset.drag); });
   $('pal').addEventListener('click',e=>{ const d=e.target.closest('[data-loc]'); if(!d) return; const n=nodeOfSpace(+d.dataset.loc); if(n){ ui.cvLv='ALL'; ui.sel={t:'n',id:n.id}; const r=cv.getBoundingClientRect(); ui.vp.x=r.width/2-(n.x+NODE_W/2)*ui.vp.k; ui.vp.y=r.height/2-n.y*ui.vp.k; renderFlow(); }});
   const wrap=$('cv-wrap');
@@ -763,9 +781,11 @@ function bindFlow(){
     e.preventDefault(); let d; try{ d=JSON.parse(e.dataTransfer.getData('text/plain')); }catch(_){ return; }
     const p=toWorld(e); snap();
     const level = d.kind==='space'? spaceById(d.ref).level : (ui.cvLv!=='ALL'?ui.cvLv:'');
-    const n={id:nid(),kind:d.kind,ref:d.ref||null,x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10,level,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''};
-    if(d.kind!=='space') n.tag=nextTag(d.kind,level,n);
-    S.nodes.push(n); ui.sel={t:'n',id:n.id}; renderAll();
+    const x=Math.round(p.x/10)*10, y=Math.round(p.y/10)*10;
+    let n;
+    if(d.kind==='space'){ n={id:nid(),kind:'space',ref:d.ref,x,y,level,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''}; S.nodes.push(n); }
+    else n=addEquip(d.kind,x,y,level);
+    ui.sel={t:'n',id:n.id}; renderAll();
   });
   cv.addEventListener('pointerdown',e=>{
     const port=e.target.closest('[data-port]'), ng=e.target.closest('[data-n]'), wg=e.target.closest('[data-w]');
@@ -813,7 +833,7 @@ function bindFlow(){
     if(s.t==='w'){ S.wires.find(w=>w.id===s.id).route=t.value; }
     else { const n=nodeById(s.id);
       if(t.dataset.n==='dir'){ S.wires=S.wires.filter(w=>w.from.n!==n.id&&w.to.n!==n.id); }
-      if(t.dataset.n){ n[t.dataset.n]=t.value; }
+      if(t.dataset.n){ setField(n,t.dataset.n,t.value); }
     }
     renderAll();
   });
@@ -822,7 +842,7 @@ function bindFlow(){
     if(n&&n.kind==='space'){ const sp=spaceById(n.ref); if(sp&&a!=='del'&&a!=='goto'){ spaceClick(sp,e.target); return; } }
     if(!a) return;
     if(a==='del') deleteSel();
-    if(a==='tag'){ snap(); const n=nodeById(ui.sel.id); n.tag=nextTag(n.kind,n.level,n); renderAll(); }
+    if(a==='tag'){ snap(); const n=nodeById(ui.sel.id); setField(n,'tag',nextTag(EQ[n.kind].base||n.kind,n.level,n)); renderAll(); }
     if(a==='goto'){ ui.spSel=nodeById(ui.sel.id).ref; setView('spaces'); }
   });
 }
@@ -842,6 +862,41 @@ function checkWire(a,ak,b,bk){
   if(bk==='OA'&&!EQ[a.kind].louver) return 'OA ポートには給気ガラリ・ベントキャップ等を接続してください';
   return '';
 }
+function autoLayout(f){
+  const GX=(90*f)|0, GY=(28*f)|0, GB=(90*f)|0;
+  const ns=S.nodes.filter(visible), ids=new Set(ns.map(n=>n.id));
+  const ws=S.wires.filter(w=>ids.has(w.from.n)&&ids.has(w.to.n)&&w.from.n!==w.to.n);
+  // 全熱交換器の給気側→排気側は同じ流れとして順位付け
+  ns.filter(n=>n.kind==='HEX'&&ids.has(n.pair)).forEach(n=>ws.push({from:{n:n.id},to:{n:n.pair}}));
+  const preds=new Map(ns.map(n=>[n.id,[]])), indeg=new Map(ns.map(n=>[n.id,0]));
+  ws.forEach(w=>{ preds.get(w.to.n).push(w.from.n); indeg.set(w.to.n,indeg.get(w.to.n)+1); });
+  const rank=new Map(), done=new Set(), q=ns.filter(n=>!indeg.get(n.id)).map(n=>n.id);
+  while(done.size<ns.length){
+    if(!q.length){ const rest=ns.filter(n=>!done.has(n.id)).sort((a,b)=>indeg.get(a.id)-indeg.get(b.id)); q.push(rest[0].id); }
+    const id=q.shift(); if(done.has(id)) continue; done.add(id);
+    rank.set(id, Math.max(0,...preds.get(id).filter(p=>done.has(p)).map(p=>rank.get(p)+1)));
+    ws.filter(w=>w.from.n===id).forEach(w=>{ indeg.set(w.to.n,indeg.get(w.to.n)-1); if(indeg.get(w.to.n)<=0) q.push(w.to.n); });
+  }
+  // 外気ガラリは左端、排気側の外部端末は右端に揃える
+  const maxR=Math.max(0,...rank.values());
+  ns.forEach(n=>{ if(n.kind==='space') return; const d=eqDef(n); if(d.louver) rank.set(n.id, d.outs.includes('OA')?0:maxR); });
+  const lvs=[...new Set(ns.map(n=>n.level||''))].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
+  let y0=0;
+  lvs.forEach(lv=>{
+    const band=ns.filter(n=>(n.level||'')===lv), cols=new Map();
+    band.forEach(n=>{ const r=rank.get(n.id); if(!cols.has(r)) cols.set(r,[]); cols.get(r).push(n); });
+    let bandH=0;
+    [...cols.keys()].sort((a,b)=>a-b).forEach(r=>{
+      const col=cols.get(r);
+      const bary=n=>{ const ps=preds.get(n.id).map(nodeById).filter(p=>p&&rank.get(p.id)<r); return ps.length? ps.reduce((a,p)=>a+p.y+nodeH(p)/2,0)/ps.length : n.y; };
+      col.forEach(n=>n._b=bary(n)); col.sort((a,b)=>a._b-b._b);
+      let y=y0;
+      col.forEach(n=>{ n.x=r*(NODE_W+GX); n.y=y; y+=nodeH(n)+GY; delete n._b; });
+      bandH=Math.max(bandH,y-y0);
+    });
+    y0+=bandH+GB;
+  });
+}
 function fit(){
   const ns=S.nodes.filter(visible); if(!ns.length) return;
   const r=$('cv').getBoundingClientRect();
@@ -854,14 +909,16 @@ function fit(){
 function renderLists(){
   const {res}=calc(); const lv=levelOrder();
   const sortN=a=>a.sort((p,q)=>(lv.indexOf(p.level)-lv.indexOf(q.level))||p.tag.localeCompare(q.tag));
-  const dup=t=>S.nodes.filter(n=>n.tag&&n.tag===t).length>1;
+  const dup=t=>S.nodes.filter(n=>n.kind!=='HEXE'&&n.tag&&n.tag===t).length>1;
   const famCell=n=>{const f=mapOf(n.kind); return `<span class="dim">${esc(f.family||'—')} : ${esc(f.type||'—')}</span>`;};
   const spaceNames=n=>[...new Set(S.wires.filter(w=>w.from.n===n.id||w.to.n===n.id).map(w=>nodeById(w.from.n===n.id?w.to.n:w.from.n)).filter(o=>o&&o.kind==='space').map(o=>spaceById(o.ref)?.name))].join(', ');
-  const eqs=sortN(S.nodes.filter(n=>n.kind!=='space'&&!EQ[n.kind].louver));
+  const eqs=sortN(S.nodes.filter(n=>n.kind!=='space'&&!EQ[n.kind].louver&&!EQ[n.kind].hidden));
+  const pairRes=n=>{ const r=res.get(n.id); if(!n.pair) return r; const e=res.get(n.pair)||{pin:{},pout:{},warns:[]}; return {pin:{...r.pin,...e.pin},pout:{...r.pout,...e.pout},warns:[...r.warns.map(w=>'給:'+w),...e.warns.map(w=>'排:'+w)]}; };
+  const pairSpaces=n=>[spaceNames(n),n.pair?spaceNames(nodeById(n.pair)):''].filter(Boolean).join(', ');
   let h=`<table class="t"><thead><tr><th>記号</th><th>種別</th><th>階</th><th>系統の対象 Space</th><th class="r">SA</th><th class="r">OA</th><th class="r">RA</th><th class="r">EA</th><th class="r">指定風量</th><th>Family : Type</th><th>判定</th><th>備考</th></tr></thead><tbody>`;
-  eqs.forEach(n=>{ const r=res.get(n.id), v=k=>fq((r.pout[k]??0)||(r.pin[k]??0));
+  eqs.forEach(n=>{ const r=pairRes(n), v=k=>fq((r.pout[k]??0)||(r.pin[k]??0));
     h+=`<tr data-n="${n.id}"><td><input data-k="tag" value="${esc(n.tag)}"> ${dup(n.tag)?'<span class="err">重複</span>':''}</td><td>${EQ[n.kind].label}</td><td><input data-k="level" value="${esc(n.level)}" style="width:50px"></td>
-      <td>${esc(spaceNames(n))}</td><td class="r">${v('SA')}</td><td class="r">${v('OA')}</td><td class="r">${v('RA')}</td><td class="r">${n.kind==='EF'?fq(r.pout.EA):v('EA')}</td>
+      <td>${esc(pairSpaces(n))}</td><td class="r">${v('SA')}</td><td class="r">${v('OA')}</td><td class="r">${v('RA')}</td><td class="r">${n.kind==='EF'?fq(r.pout.EA):v('EA')}</td>
       <td class="r"><input data-k="q" class="num" value="${esc(n.q)}"></td><td>${famCell(n)}</td><td>${r.warns.length?`<span class="warn">${esc(r.warns.join(' / '))}</span>`:'<span class="ok">OK</span>'}</td><td><input data-k="note" value="${esc(n.note)}"></td></tr>`; });
   $('ls-eq').innerHTML=h+'</tbody></table>'+(eqs.length?'':'<div class="msg dim">機器なし</div>');
   const lvs=sortN(S.nodes.filter(n=>n.kind!=='space'&&EQ[n.kind].louver));
@@ -875,12 +932,12 @@ function renderLists(){
   $('ls-lv').innerHTML=h+'</tbody></table>'+(lvs.length?'':'<div class="msg dim">外部端末なし</div>');
 }
 function bindLists(){
-  $('v-lists').addEventListener('change',e=>{ const t=e.target, tr=t.closest('tr[data-n]'); if(!tr||!t.dataset.k) return; snap(); nodeById(+tr.dataset.n)[t.dataset.k]=t.value; renderAll(); });
+  $('v-lists').addEventListener('change',e=>{ const t=e.target, tr=t.closest('tr[data-n]'); if(!tr||!t.dataset.k) return; snap(); setField(nodeById(+tr.dataset.n),t.dataset.k,t.value); renderAll(); });
   $('b-renum').onclick=()=>{
     const pv=renumberPreview().filter(x=>x.old!==x.nw);
     if(!pv.length){ toast('変更はありません'); return; }
     modal('一括付番プレビュー（階 → 系統図の上から順）',`<table class="t"><thead><tr><th>種別</th><th>階</th><th>現在</th><th>→ 新記号</th></tr></thead><tbody>${pv.map(x=>`<tr><td>${EQ[x.n.kind].label}</td><td>${esc(x.n.level)}</td><td>${esc(x.old)}</td><td><b>${esc(x.nw)}</b></td></tr>`).join('')}</tbody></table>`,
-      ()=>{ snap(); pv.forEach(x=>x.n.tag=x.nw); renderAll(); toast(pv.length+'件を付番しました'); });
+      ()=>{ snap(); pv.forEach(x=>setField(x.n,'tag',x.nw)); renderAll(); toast(pv.length+'件を付番しました'); });
   };
 }
 
@@ -902,7 +959,7 @@ function renderSettings(){
       <span class="full dim">例: ${esc(fmtTag('SF','2F',1))}</span>
     </div>
     <table class="t"><thead><tr><th>種別</th><th>接頭辞</th><th>Family</th><th>Type</th><th class="r">開口率 %</th><th class="r">許容面風速 m/s</th></tr></thead><tbody>
-    ${Object.entries(EQ).map(([k,d])=>`<tr data-kind="${k}"><td>${d.label}</td><td><input data-pf value="${esc(st.prefix[k])}" style="width:60px"></td>
+    ${Object.entries(EQ).filter(([k,d])=>!d.hidden).map(([k,d])=>`<tr data-kind="${k}"><td>${d.label}</td><td><input data-pf value="${esc(st.prefix[k])}" style="width:60px"></td>
       <td><input data-fm="family" value="${esc(st.fam[k].family)}" style="width:220px"></td><td><input data-fm="type" value="${esc(st.fam[k].type)}" style="width:180px"></td>
       <td class="r">${d.louver?`<input data-tm="or" class="num" value="${esc(st.term[k].or)}" style="width:50px">`:''}</td><td class="r">${d.louver?`<input data-tm="vmax" class="num" value="${esc(st.term[k].vmax)}" style="width:50px">`:''}</td></tr>`).join('')}
     </tbody></table>
@@ -938,7 +995,7 @@ function bindSettings(){
 // ===================== modal / 起動 =====================
 function modal(title,body,onOk){ $('m-title').textContent=title; $('m-body').innerHTML=body; $('modal').classList.add('on'); $('m-ok').onclick=()=>{ $('modal').classList.remove('on'); onOk&&onOk(); }; $('m-cancel').onclick=()=>$('modal').classList.remove('on'); }
 function init(){
-  let saved=null; try{ saved=localStorage.getItem('airflow-mock-v2'); }catch(e){}
+  let saved=null; try{ saved=localStorage.getItem('airflow-mock-v3'); }catch(e){}
   if(saved){ try{ S=JSON.parse(saved); }catch(e){ sample(); } } else sample();
   ensureSettings();
   document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setView(b.dataset.v));
