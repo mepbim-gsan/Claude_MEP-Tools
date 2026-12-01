@@ -153,7 +153,8 @@ table.t tbody tr:hover td{background:#f5f8ff;cursor:pointer}
         表示階 <select id="cv-lv"></select>
         <button id="b-undo" title="Ctrl+Z">↶</button><button id="b-redo" title="Ctrl+Y">↷</button>
         <button id="b-fit">全体</button>
-        <span style="width:6px"></span><button id="b-layout" title="表示中のノードを流れの順に整列">⊞ 整列</button>
+        <span style="width:6px"></span><button id="b-tool-sel" title="背景ドラッグで範囲選択">⬚ 範囲選択</button><button id="b-tool-pan" title="背景ドラッグで画面移動（Space+ドラッグ・中ボタンでも可）">✋ 移動</button>
+        <span style="width:6px"></span><button id="b-layout" title="選択中（未選択なら表示中すべて）のカードを流れの順に整列">⊞ 整列</button>
         間隔 <select id="cv-gap"><option value="0.7">狭</option><option value="1" selected>標準</option><option value="1.5">広</option><option value="2">特広</option></select>
       </div>
       <div id="legend"></div>
@@ -199,13 +200,15 @@ function eqDef(n){
 function termInfo(n,Q){
   const d=EQ[n.kind], t=S.settings.term[n.kind]||TERM_DEF[n.kind];
   const g = d.round? Math.PI*Math.pow(num(n.ld)/2000,2) : num(n.lw)/1000*num(n.lh)/1000;
-  const area=g*num(t.or)/100;
+  const ovOr=n.ovOr!==''&&n.ovOr!=null, or=ovOr?num(n.ovOr):num(t.or);
+  const area=g*or/100;
   const size = d.round? (num(n.ld)?`φ${num(n.ld)}`:'—') : (num(n.lw)&&num(n.lh)?`${num(n.lw)}×${num(n.lh)}`:'—');
   const vel = area>0&&Q>0? Q/3600/area : null;
-  return {size, or:num(t.or), vmax:num(t.vmax), vel, over: vel!=null&&vel>num(t.vmax)};
+  return {size, or, baseOr:num(t.or), ovOr, vmax:num(t.vmax), vel, over: vel!=null&&vel>num(t.vmax)};
 }
 function mapOf(kind){ kind=EQ[kind]&&EQ[kind].base||kind; return S.settings.fam[kind]||{family:'',type:''}; }
-const SYNC_KEYS=['tag','level','note'];
+function famOf(n){ const b=mapOf(n.kind); return {family:n.ovFam||b.family, type:n.ovType||b.type, base:b, ovF:!!n.ovFam, ovT:!!n.ovType}; }
+const SYNC_KEYS=['tag','level','note','ovFam','ovType'];
 function setField(n,k,v){ n[k]=v; const pr=n.pair&&nodeById(n.pair); if(pr&&SYNC_KEYS.includes(k)) pr[k]=v; }
 function addEquip(kind,x,y,level){
   const n={id:nid(),kind,x,y,level,ref:null,tag:'',q:'',oa:'',lw:'',lh:'',ld:'',dir:'E',note:''};
@@ -239,7 +242,7 @@ const NODE_W=176, HDR=22, ROW=17, FOOT=20;
 // ===================== 状態 =====================
 let S = null;          // {spaces, nodes, wires, settings, seq}
 let undoStack=[], redoStack=[];
-let ui = {view:'spaces', spSel:null, spLv:'ALL', palLv:'ALL', cvLv:'ALL', sel:null, vp:{x:40,y:60,k:1}};
+let ui = {view:'spaces', spSel:null, spLv:'ALL', palLv:'ALL', cvLv:'ALL', sel:null, multi:new Set(), tool:'select', vp:{x:40,y:60,k:1}};
 const $ = id=>document.getElementById(id);
 const nid = ()=>++S.seq;
 
@@ -307,7 +310,7 @@ function sample(){
   W(n3J1,'tout',n3R,'tin','pass'); W(n3J2,'tout',n3R,'tin','pass');
   W(n3R,it(s3R,0),ef3,'EA'); W(n3R,it(s3R,1),ef3b,'EA'); W(ef3,'EA',eag3,'EA'); W(ef3b,'EA',eag3,'EA');
   W(oag3,'OA',hex3,'OA'); W(hex3,'SA',n3J3,it(s3J3,0)); W(n3J3,it(s3J3,1),hex3e,'RA'); W(hex3e,'EA',eag3,'EA');
-  undoStack=[]; redoStack=[]; ui.spSel=s1K.id; ui.sel=null;
+  undoStack=[]; redoStack=[]; ui.spSel=s1K.id; ui.sel=null; ui.multi=new Set();
 }
 
 // ===================== 保存 / Undo =====================
@@ -634,6 +637,8 @@ function renderFlow(){
     return `<div class="pi ${placed?'placed':''}" ${placed?`data-loc="${s.id}"`:`draggable="true" data-drag='{"kind":"space","ref":${s.id}}'`}><span class="dim" style="width:22px">${esc(s.level)}</span>${esc(s.no)} ${esc(s.name)}${placed?' ✓':''}</div>`;
   }).join('')||'<div class="msg dim">Space なし</div>';
   $('pal-eq-list').innerHTML=Object.entries(EQ).filter(([k,d])=>!d.hidden).map(([k,d])=>`<div class="pi" draggable="true" data-drag='{"kind":"${k}"}'><span class="ic" style="background:${d.color}">${k}</span>${d.label}</div>`).join('');
+  $('b-tool-sel').classList.toggle('pri',ui.tool==='select'); $('b-tool-pan').classList.toggle('pri',ui.tool==='pan');
+  $('b-layout').textContent = ui.multi.size>1? `⊞ 選択を整列 (${ui.multi.size})` : '⊞ 整列';
   drawCanvas(); renderProp();
   $('legend').innerHTML=Object.entries(AIR_LABEL).map(([k,l])=>`<span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="${AIR_COLOR[k]}" stroke-width="2.5"/></svg> ${l}</span>`).join('')
     +Object.entries(ROUTES).map(([k,r])=>`<span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#334155" stroke-width="2" stroke-dasharray="${r.dash}"/></svg> ${r.label}</span>`).join('');
@@ -664,7 +669,7 @@ function drawCanvas(){
   S.nodes.forEach(n=>{
     if(!visible(n)) return;
     const r=res.get(n.id)||{pin:{},pout:{},warns:[]}, P=ports(n), H=nodeH(n), col=nodeColor(n);
-    const sel=ui.sel&&ui.sel.t==='n'&&ui.sel.id===n.id;
+    const sel=(ui.sel&&ui.sel.t==='n'&&ui.sel.id===n.id)||ui.multi.has(n.id);
     h+=`<g data-n="${n.id}" transform="translate(${n.x},${n.y})">
       <rect width="${NODE_W}" height="${H}" rx="5" fill="${r.term&&r.term.over?'#fef2f2':'#fff'}" stroke="${sel?'var(--sel)':r.term&&r.term.over?'var(--err)':r.warns.length?'var(--warn)':'#94a3b8'}" stroke-width="${sel?2.5:r.term&&r.term.over?2:1.2}"/>
       <path d="M0,5 a5,5 0 0 1 5,-5 h${NODE_W-10} a5,5 0 0 1 5,5 v${HDR-5} h-${NODE_W} z" fill="${col}"/>
@@ -690,6 +695,8 @@ function drawCanvas(){
       <text x="7" y="${H-6}" font-size="10" fill="${r.warns.length?'var(--warn)':'#64748b'}">${r.warns.length?'⚠ ':''}${esc(foot)}</text>
       ${r.warns.length?`<title>${esc(r.warns.join('\n'))}</title>`:''}</g>`;
   });
+  if(drag&&drag.t==='rect'&&drag.moved){ const x=Math.min(drag.p0.x,drag.cur.x), y=Math.min(drag.p0.y,drag.cur.y);
+    h+=`<rect x="${x}" y="${y}" width="${Math.abs(drag.cur.x-drag.p0.x)}" height="${Math.abs(drag.cur.y-drag.p0.y)}" fill="rgba(245,158,11,.08)" stroke="var(--sel)" stroke-dasharray="4 3" pointer-events="none"/>`; }
   if(drag&&drag.t==='wire'){
     const hit=nearestIn(drag.cur), q=hit?hit.pos:drag.cur;
     if(hit) h+=`<circle cx="${q.x}" cy="${q.y}" r="10" fill="none" stroke="var(--sel)" stroke-width="2.5" pointer-events="none"/>`;
@@ -699,7 +706,8 @@ function drawCanvas(){
 }
 function renderProp(){
   const el=$('prop'), sel=ui.sel;
-  if(!sel){ el.innerHTML=`<h3>プロパティ</h3><div class="msg dim">ノードまたは線を選択<br><br>・左パネルから D&D で配置<br>・右側ポート(●)→左側ポート(○)へドラッグで接続<br>・ホイール: ズーム / 背景ドラッグ: パン<br>・Delete: 削除 / Ctrl+Z,Y: 元に戻す/やり直し<br>・線の右クリック: 経路種別の切替</div>`; return; }
+  if(ui.multi.size>1){ el.innerHTML=`<h3>${ui.multi.size} 件選択中</h3><div class="pf"><span class="full dim">ドラッグでまとめて移動。「選択を整列」で選択したカードだけを流れの順に配置します。</span><button class="full" data-act="layout-sel">⊞ 選択を整列</button><button class="full" data-act="del">まとめて削除</button></div>`; return; }
+  if(!sel){ el.innerHTML=`<h3>プロパティ</h3><div class="msg dim">ノードまたは線を選択<br><br>・左パネルから D&D で配置<br>・右側ポート(●)→左側ポート(○)へドラッグで接続<br>・背景ドラッグ: 範囲選択（Shift/Ctrl で追加）<br>・Shift/Ctrl+クリック: 選択に追加/解除<br>・ホイール: ズーム / Space+ドラッグ・中ボタン・✋移動: パン<br>・Delete: 削除 / Ctrl+Z,Y: 元に戻す/やり直し<br>・線の右クリック: 経路種別の切替</div>`; return; }
   const {wf,res}=calc();
   if(sel.t==='w'){
     const w=S.wires.find(x=>x.id===sel.id); if(!w){ui.sel=null;return renderProp();}
@@ -740,7 +748,8 @@ function renderProp(){
       <div class="pf"><button class="full" data-act="goto">SPACES で開く</button><button class="full" data-act="del">キャンバスから削除</button></div>`;
     return;
   }
-  const d=eqDef(n), fm=mapOf(n.kind), t=r.term;
+  const d=eqDef(n), fm=famOf(n), t=r.term;
+  const ovIn=(k,base,w,u)=>`<span style="display:flex;gap:3px;align-items:center"><input data-n="${k}" value="${esc(n[k]??'')}" placeholder="${esc(base||'未設定')}" class="${w?'num':''}" style="width:${w||150}px">${u||''}${n[k]?`<button data-clr="${k}" title="種別設定に戻す" style="padding:0 5px">↺</button>`:'<span class="dim" style="font-size:10px">種別</span>'}</span>`;
   const inp=(k,lab,u)=>`<label>${lab}</label><span><input data-n="${k}" value="${esc(n[k])}" class="num" style="width:90px"> ${u||''}</span>`;
   el.innerHTML=`<h3>${d.label}${d.side?'（'+d.side+'）':''}</h3><div class="pf">
     <label>記号</label><span><input data-n="tag" value="${esc(n.tag)}" style="width:110px"> <button data-act="tag" title="自動提案">↻</button></span>
@@ -752,17 +761,17 @@ function renderProp(){
     ${d.louver?'':inp('q','指定風量','m³/h')}
     ${d.bidir?`<label>給気/排気</label><select data-n="dir"><option value="S" ${n.dir==='S'?'selected':''}>給気（OA）</option><option value="E" ${n.dir!=='S'?'selected':''}>排気（EA）</option></select>`:''}
     ${d.louver?(d.round?inp('ld','φ','mm'):inp('lw','W','mm')+inp('lh','H','mm'))
-      +`<label>開口率</label><span class="dim">${t.or} %（種別設定）</span><label>許容面風速</label><span class="dim">${t.vmax} m/s（種別設定）</span>
+      +`<label>開口率</label>${ovIn('ovOr',String(t.baseOr),50,'%')}<label>許容面風速</label><span class="dim">${t.vmax} m/s（種別設定）</span>
       <label>面風速</label><span class="${t.vel==null?'dim':t.over?'err':'ok'}" style="font-weight:600">${t.over?'⚠ ':''}${t.vel!=null?t.vel.toFixed(2)+' m/s':'—'}</span>`:''}
-    <label>Family</label><span class="dim">${esc(fm.family||'未設定')}</span>
-    <label>Type</label><span class="dim">${esc(fm.type||'未設定')}</span>
-    <span class="full dim" style="font-size:11px">Family/Type は種別ごとに SETTINGS で設定</span>
+    <label>Family</label>${ovIn('ovFam',fm.base.family)}
+    <label>Type</label>${ovIn('ovType',fm.base.type)}
+    <span class="full dim" style="font-size:11px">空欄は種別設定（SETTINGS）を使用。入力すると個別に上書き</span>
     <label>備考</label><span><input data-n="note" value="${esc(n.note)}" style="width:140px"></span>
     ${n.pair?'<span class="full dim" style="font-size:11px">記号・階・備考は給気側/排気側で共通。削除すると両方削除</span>':''}
     <button class="full" data-act="del">削除</button></div>${warns}`;
 }
 function removeNode(id){ const pr=nodeById(id)?.pair; if(pr){ const x=nodeById(pr); if(x){ x.pair=null; removeNode(pr); } } S.nodes=S.nodes.filter(n=>n.id!==id); S.wires=S.wires.filter(w=>w.from.n!==id&&w.to.n!==id); if(ui.sel&&ui.sel.id===id) ui.sel=null; }
-function deleteSel(){ const s=ui.sel; if(!s) return; snap(); if(s.t==='n') removeNode(s.id); else S.wires=S.wires.filter(w=>w.id!==s.id); ui.sel=null; renderAll(); }
+function deleteSel(){ if(ui.multi.size>1){ snap(); [...ui.multi].forEach(id=>{ if(nodeById(id)) removeNode(id); }); ui.multi.clear(); ui.sel=null; renderAll(); return; } const s=ui.sel; if(!s) return; snap(); if(s.t==='n') removeNode(s.id); else S.wires=S.wires.filter(w=>w.id!==s.id); ui.sel=null; renderAll(); }
 
 let drag=null;
 function toWorld(e){ const r=$('cv').getBoundingClientRect(), vp=ui.vp; return {x:(e.clientX-r.left-vp.x)/vp.k, y:(e.clientY-r.top-vp.y)/vp.k}; }
@@ -772,7 +781,15 @@ function bindFlow(){
   $('cv-lv').onchange=e=>{ui.cvLv=e.target.value;renderFlow();};
   $('b-undo').onclick=undo; $('b-redo').onclick=redo;
   $('b-fit').onclick=fit;
-  $('b-layout').onclick=()=>{ snap(); autoLayout(+$('cv-gap').value); renderAll(); fit(); toast('整列しました（Ctrl+Z で元に戻す）'); };
+  $('b-layout').onclick=()=>{
+    const sub=ui.multi.size>1?S.nodes.filter(n=>ui.multi.has(n.id)&&visible(n)):null;
+    snap(); autoLayout(+$('cv-gap').value, sub); renderAll(); if(!sub) fit();
+    toast((sub?`選択 ${sub.length} 件を`:'表示中のカードを')+'整列しました（Ctrl+Z で元に戻す）');
+  };
+  $('b-tool-sel').onclick=()=>{ ui.tool='select'; renderFlow(); };
+  $('b-tool-pan').onclick=()=>{ ui.tool='pan'; renderFlow(); };
+  document.addEventListener('keydown',e=>{ if(e.code==='Space'&&ui.view==='flow'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); ui.spaceKey=true; $('cv').style.cursor='grab'; } });
+  document.addEventListener('keyup',e=>{ if(e.code==='Space'){ ui.spaceKey=false; $('cv').style.cursor=''; } });
   document.addEventListener('dragstart',e=>{ const d=e.target.closest&&e.target.closest('[data-drag]'); if(d) e.dataTransfer.setData('text/plain',d.dataset.drag); });
   $('pal').addEventListener('click',e=>{ const d=e.target.closest('[data-loc]'); if(!d) return; const n=nodeOfSpace(+d.dataset.loc); if(n){ ui.cvLv='ALL'; ui.sel={t:'n',id:n.id}; const r=cv.getBoundingClientRect(); ui.vp.x=r.width/2-(n.x+NODE_W/2)*ui.vp.k; ui.vp.y=r.height/2-n.y*ui.vp.k; renderFlow(); }});
   const wrap=$('cv-wrap');
@@ -790,17 +807,29 @@ function bindFlow(){
   cv.addEventListener('pointerdown',e=>{
     const port=e.target.closest('[data-port]'), ng=e.target.closest('[data-n]'), wg=e.target.closest('[data-w]');
     if(e.button===2) return;
+    const panReq = e.button===1 || ui.spaceKey || (ui.tool==='pan'&&!ng&&!wg&&!port);
+    if(panReq){ e.preventDefault(); drag={t:'pan',sx:e.clientX,sy:e.clientY,vx:ui.vp.x,vy:ui.vp.y,moved:false}; cv.setPointerCapture(e.pointerId); return; }
     if(port&&ng&&port.dataset.port==='out'){
       const n=nodeById(+ng.dataset.n); drag={t:'wire',n,key:port.dataset.key,p0:portPos(n,port.dataset.key,'out'),cur:toWorld(e)}; cv.setPointerCapture(e.pointerId); return;
     }
-    if(ng){ const n=nodeById(+ng.dataset.n), p=toWorld(e); ui.sel={t:'n',id:n.id}; drag={t:'node',n,ox:p.x-n.x,oy:p.y-n.y,moved:false}; cv.setPointerCapture(e.pointerId); renderFlow(); return; }
-    if(wg){ ui.sel={t:'w',id:+wg.dataset.w}; renderFlow(); return; }
-    ui.sel=null; drag={t:'pan',sx:e.clientX,sy:e.clientY,vx:ui.vp.x,vy:ui.vp.y,moved:false}; cv.setPointerCapture(e.pointerId);
+    if(ng){ const n=nodeById(+ng.dataset.n), p=toWorld(e);
+      if(e.shiftKey||e.ctrlKey||e.metaKey){ ui.multi.has(n.id)?ui.multi.delete(n.id):ui.multi.add(n.id); ui.sel=ui.multi.size===1?{t:'n',id:[...ui.multi][0]}:null; renderFlow(); return; }
+      if(!ui.multi.has(n.id)) ui.multi=new Set([n.id]);
+      ui.sel=ui.multi.size===1?{t:'n',id:n.id}:null;
+      const group=S.nodes.filter(x=>ui.multi.has(x.id)).map(x=>({x,ox:p.x-x.x,oy:p.y-x.y}));
+      drag={t:'node',group,moved:false}; cv.setPointerCapture(e.pointerId); renderFlow(); return; }
+    if(wg){ ui.multi.clear(); ui.sel={t:'w',id:+wg.dataset.w}; renderFlow(); return; }
+    const add=e.shiftKey||e.ctrlKey||e.metaKey; if(!add){ ui.multi.clear(); ui.sel=null; }
+    drag={t:'rect',p0:toWorld(e),cur:toWorld(e),add,base:new Set(ui.multi),moved:false}; cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove',e=>{
     if(!drag) return;
     if(drag.t==='pan'){ ui.vp.x=drag.vx+e.clientX-drag.sx; ui.vp.y=drag.vy+e.clientY-drag.sy; drag.moved=true; drawCanvas(); }
-    if(drag.t==='node'){ const p=toWorld(e); if(!drag.moved) snap(); drag.moved=true; drag.n.x=Math.round((p.x-drag.ox)/10)*10; drag.n.y=Math.round((p.y-drag.oy)/10)*10; drawCanvas(); }
+    if(drag.t==='node'){ const p=toWorld(e); if(!drag.moved) snap(); drag.moved=true; drag.group.forEach(g=>{ g.x.x=Math.round((p.x-g.ox)/10)*10; g.x.y=Math.round((p.y-g.oy)/10)*10; }); drawCanvas(); }
+    if(drag.t==='rect'){ drag.cur=toWorld(e); drag.moved=true;
+      const x0=Math.min(drag.p0.x,drag.cur.x), x1=Math.max(drag.p0.x,drag.cur.x), y0=Math.min(drag.p0.y,drag.cur.y), y1=Math.max(drag.p0.y,drag.cur.y);
+      ui.multi=new Set(drag.base); S.nodes.filter(visible).forEach(n=>{ if(n.x<x1&&n.x+NODE_W>x0&&n.y<y1&&n.y+nodeH(n)>y0) ui.multi.add(n.id); });
+      drawCanvas(); }
     if(drag.t==='wire'){ drag.cur=toWorld(e); drawCanvas(); }
   });
   cv.addEventListener('pointerup',e=>{
@@ -813,7 +842,7 @@ function bindFlow(){
       }
     }
     if(drag&&drag.t==='node'&&drag.moved) autosave();
-    if(drag&&drag.t==='pan'&&!drag.moved) renderProp();
+    if(drag&&drag.t==='rect'){ ui.sel=ui.multi.size===1?{t:'n',id:[...ui.multi][0]}:null; }
     drag=null; renderFlow();
   });
   cv.addEventListener('contextmenu',e=>{
@@ -840,8 +869,10 @@ function bindFlow(){
   $('prop').addEventListener('click',e=>{
     const a=e.target.dataset.act, n=ui.sel&&ui.sel.t==='n'&&nodeById(ui.sel.id);
     if(n&&n.kind==='space'){ const sp=spaceById(n.ref); if(sp&&a!=='del'&&a!=='goto'){ spaceClick(sp,e.target); return; } }
+    if(e.target.dataset.clr){ snap(); setField(nodeById(ui.sel.id),e.target.dataset.clr,''); renderAll(); return; }
     if(!a) return;
     if(a==='del') deleteSel();
+    if(a==='layout-sel') $('b-layout').click();
     if(a==='tag'){ snap(); const n=nodeById(ui.sel.id); setField(n,'tag',nextTag(EQ[n.kind].base||n.kind,n.level,n)); renderAll(); }
     if(a==='goto'){ ui.spSel=nodeById(ui.sel.id).ref; setView('spaces'); }
   });
@@ -862,9 +893,10 @@ function checkWire(a,ak,b,bk){
   if(bk==='OA'&&!EQ[a.kind].louver) return 'OA ポートには給気ガラリ・ベントキャップ等を接続してください';
   return '';
 }
-function autoLayout(f){
+function autoLayout(f,sub){
   const GX=(90*f)|0, GY=(28*f)|0, GB=(90*f)|0;
-  const ns=S.nodes.filter(visible), ids=new Set(ns.map(n=>n.id));
+  const ns=sub||S.nodes.filter(visible), ids=new Set(ns.map(n=>n.id));
+  const ox=sub?Math.min(...ns.map(n=>n.x)):0, oy=sub?Math.min(...ns.map(n=>n.y)):0;
   const ws=S.wires.filter(w=>ids.has(w.from.n)&&ids.has(w.to.n)&&w.from.n!==w.to.n);
   // 全熱交換器の給気側→排気側は同じ流れとして順位付け
   ns.filter(n=>n.kind==='HEX'&&ids.has(n.pair)).forEach(n=>ws.push({from:{n:n.id},to:{n:n.pair}}));
@@ -881,7 +913,7 @@ function autoLayout(f){
   const maxR=Math.max(0,...rank.values());
   ns.forEach(n=>{ if(n.kind==='space') return; const d=eqDef(n); if(d.louver) rank.set(n.id, d.outs.includes('OA')?0:maxR); });
   const lvs=[...new Set(ns.map(n=>n.level||''))].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
-  let y0=0;
+  let y0=oy;
   lvs.forEach(lv=>{
     const band=ns.filter(n=>(n.level||'')===lv), cols=new Map();
     band.forEach(n=>{ const r=rank.get(n.id); if(!cols.has(r)) cols.set(r,[]); cols.get(r).push(n); });
@@ -891,7 +923,7 @@ function autoLayout(f){
       const bary=n=>{ const ps=preds.get(n.id).map(nodeById).filter(p=>p&&rank.get(p.id)<r); return ps.length? ps.reduce((a,p)=>a+p.y+nodeH(p)/2,0)/ps.length : n.y; };
       col.forEach(n=>n._b=bary(n)); col.sort((a,b)=>a._b-b._b);
       let y=y0;
-      col.forEach(n=>{ n.x=r*(NODE_W+GX); n.y=y; y+=nodeH(n)+GY; delete n._b; });
+      col.forEach(n=>{ n.x=ox+r*(NODE_W+GX); n.y=y; y+=nodeH(n)+GY; delete n._b; });
       bandH=Math.max(bandH,y-y0);
     });
     y0+=bandH+GB;
@@ -910,7 +942,7 @@ function renderLists(){
   const {res}=calc(); const lv=levelOrder();
   const sortN=a=>a.sort((p,q)=>(lv.indexOf(p.level)-lv.indexOf(q.level))||p.tag.localeCompare(q.tag));
   const dup=t=>S.nodes.filter(n=>n.kind!=='HEXE'&&n.tag&&n.tag===t).length>1;
-  const famCell=n=>{const f=mapOf(n.kind); return `<span class="dim">${esc(f.family||'—')} : ${esc(f.type||'—')}</span>`;};
+  const famCell=n=>{const f=famOf(n); return `<span class="${f.ovF?'':'dim'}">${esc(f.family||'—')}</span> : <span class="${f.ovT?'':'dim'}">${esc(f.type||'—')}</span>${f.ovF||f.ovT?' <span class="badge" style="color:var(--accent)">上書き</span>':''}`;};
   const spaceNames=n=>[...new Set(S.wires.filter(w=>w.from.n===n.id||w.to.n===n.id).map(w=>nodeById(w.from.n===n.id?w.to.n:w.from.n)).filter(o=>o&&o.kind==='space').map(o=>spaceById(o.ref)?.name))].join(', ');
   const eqs=sortN(S.nodes.filter(n=>n.kind!=='space'&&!EQ[n.kind].louver&&!EQ[n.kind].hidden));
   const pairRes=n=>{ const r=res.get(n.id); if(!n.pair) return r; const e=res.get(n.pair)||{pin:{},pout:{},warns:[]}; return {pin:{...r.pin,...e.pin},pout:{...r.pout,...e.pout},warns:[...r.warns.map(w=>'給:'+w),...e.warns.map(w=>'排:'+w)]}; };
@@ -926,7 +958,7 @@ function renderLists(){
   lvs.forEach(n=>{ const r=res.get(n.id), d=eqDef(n), t=r.term;
     const size=d.round?`φ <input data-k="ld" class="num" style="width:60px" value="${esc(n.ld)}">`:`<input data-k="lw" class="num" style="width:60px" value="${esc(n.lw)}"> × <input data-k="lh" class="num" style="width:60px" value="${esc(n.lh)}">`;
     h+=`<tr data-n="${n.id}"><td><input data-k="tag" value="${esc(n.tag)}"> ${dup(n.tag)?'<span class="err">重複</span>':''}</td><td>${EQ[n.kind].label}</td><td>${d.outs.includes('OA')?'給気':'排気'}</td><td><input data-k="level" value="${esc(n.level)}" style="width:50px"></td>
-      <td class="r">${fq(r.main)}</td><td>${size}</td><td class="r">${t.or}</td>
+      <td class="r">${fq(r.main)}</td><td>${size}</td><td class="r"><input data-k="ovOr" class="num" style="width:50px" value="${esc(n.ovOr??'')}" placeholder="${t.baseOr}"></td>
       <td class="r ${t.over?'err':''}">${t.over?'⚠ ':''}${t.vel!=null?t.vel.toFixed(2):'—'}</td><td class="r">${t.vmax}</td><td>${famCell(n)}</td>
       <td>${r.warns.length?`<span class="warn">${esc(r.warns.join(' / '))}</span>`:'<span class="ok">OK</span>'}</td><td><input data-k="note" value="${esc(n.note)}"></td></tr>`; });
   $('ls-lv').innerHTML=h+'</tbody></table>'+(lvs.length?'':'<div class="msg dim">外部端末なし</div>');
@@ -964,7 +996,7 @@ function renderSettings(){
       <td class="r">${d.louver?`<input data-tm="or" class="num" value="${esc(st.term[k].or)}" style="width:50px">`:''}</td><td class="r">${d.louver?`<input data-tm="vmax" class="num" value="${esc(st.term[k].vmax)}" style="width:50px">`:''}</td></tr>`).join('')}
     </tbody></table>
     <div class="msg"><button id="b-map-exp">マッピング JSON 出力</button> <button id="b-map-imp">マッピング JSON 読込</button><input type="file" id="f-map" accept=".json" hidden>
-    <span class="dim">　Family/Type・開口率・許容面風速は種別に 1:1 で対応（インスタンスごとの指定はしない）。サイズは各インスタンスで入力。</span></div></div>`;
+    <span class="dim">　ここは種別ごとのベース設定。開口率・Family/Type は AIRFLOW / LISTS で個別に上書きできます（空欄に戻すとベースを使用）。サイズは各インスタンスで入力。</span></div></div>`;
 }
 function bindSettings(){
   const v=$('v-settings');
