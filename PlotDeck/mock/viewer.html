@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlotDeck モック</title>
+<style>
+:root{--bg:#f3f4f6;--panel:#fff;--border:#d9dde3;--text:#1c2128;--sub:#6b7280;--accent:#1a3a6b;--accent-soft:#e3e9f3;--hover:#eef1f5;--view:#e9ecf0;--warn:#b45309;--pt:#dc2626;--pt2:#2563eb}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181d;--panel:#1d2128;--border:#323844;--text:#e6e8eb;--sub:#9aa3af;--accent:#8fb0e6;--accent-soft:#25324a;--hover:#262c36;--view:#22262d;--warn:#f59e0b}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,"Segoe UI","Hiragino Sans","Meiryo",sans-serif}
+header{height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--border)}
+header h1{font-size:15px;margin:0 8px 0 0;color:var(--accent)}
+header .tag{font-size:11px;color:var(--sub);border:1px solid var(--border);border-radius:10px;padding:0 8px}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{background:var(--hover)}
+button.on,button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.sp{flex:1}
+main{display:grid;grid-template-columns:270px 1fr 300px;height:calc(100% - 44px - 26px)}
+aside{background:var(--panel);overflow:auto;border-right:1px solid var(--border)}
+aside.r{border-right:0;border-left:1px solid var(--border)}
+section{padding:10px 12px;border-bottom:1px solid var(--border)}
+section h2{font-size:12px;margin:0 0 8px;color:var(--sub);font-weight:600;letter-spacing:.05em}
+.floors button{display:flex;width:100%;justify-content:space-between;margin-bottom:4px;text-align:left}
+.floors small{opacity:.75}
+.layer{display:grid;grid-template-columns:18px 1fr 90px 34px;align-items:center;gap:6px;margin-bottom:6px}
+.layer input[type=range]{width:100%}
+.layer .v{font-size:11px;color:var(--sub);text-align:right}
+.row{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.chk{display:flex;align-items:center;gap:4px;margin-right:8px}
+.steps{margin:6px 0;padding:0;list-style:none}
+.steps li{padding:3px 6px;border-radius:4px;color:var(--sub)}
+.steps li.cur{background:var(--accent-soft);color:var(--text);font-weight:600}
+.steps li.done{color:var(--text)}
+.steps li.done::after{content:" ✓";color:#16a34a}
+.adj{display:grid;grid-template-columns:52px 1fr;gap:4px 6px;align-items:center}
+.adj input{width:100%;font:inherit;padding:2px 6px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text)}
+.note{font-size:11px;color:var(--sub)}
+.warn{color:var(--warn)}
+#wrap{position:relative;overflow:hidden;background:var(--view)}
+#cv,#ov{position:absolute;inset:0;width:100%;height:100%}
+#ov{pointer-events:none}
+#guide{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--accent);color:#fff;padding:5px 14px;border-radius:16px;font-weight:600;display:none;white-space:nowrap}
+#drop{position:absolute;inset:0;border:3px dashed var(--accent);background:rgba(26,58,107,.08);display:none;align-items:center;justify-content:center;font-size:16px;font-weight:600;color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:4px 6px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+th{color:var(--sub);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td.n{text-align:right}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--hover)}
+tbody tr.sel{background:var(--accent-soft)}
+footer{height:26px;display:flex;gap:18px;align-items:center;padding:0 12px;background:var(--panel);border-top:1px solid var(--border);font-size:12px;color:var(--sub)}
+footer b{color:var(--text);font-weight:600}
+#tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+</style>
+</head>
+<body>
+<header>
+  <h1>PlotDeck</h1><span class="tag">モック：Step 1〜3 下図ビューア</span>
+  <span class="sp"></span>
+  <button id="bIfc" disabled title="モックではダミーの IFC を表示しています">IFC を開く</button>
+  <button id="bPdf">PDF を開く</button>
+  <input type="file" id="fPdf" accept="application/pdf" hidden>
+  <button id="bFit" title="F">⤢ 全体</button>
+</header>
+<main>
+  <aside>
+    <section>
+      <h2>フロア</h2>
+      <div class="floors" id="floors"></div>
+    </section>
+    <section>
+      <h2>下図レイヤー</h2>
+      <div class="layer"><input type="checkbox" id="vIfc" checked><span>IFC（ダミー）</span><input type="range" id="oIfc" min="0" max="100" value="100"><span class="v" id="oIfcV">100%</span></div>
+      <div class="layer"><input type="checkbox" id="vPdf" checked><span id="pdfName">PDF</span><input type="range" id="oPdf" min="0" max="100" value="55"><span class="v" id="oPdfV">55%</span></div>
+      <div class="row"><button id="bOrder">⇅ 重ね順：PDF が上</button></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="vGrid" checked>通り芯</label>
+        <label class="chk"><input type="checkbox" id="vFill" checked>室の塗り</label>
+        <label class="chk"><input type="checkbox" id="vLabel" checked>室名</label>
+      </div>
+    </section>
+    <section>
+      <h2>PDF の位置合わせ</h2>
+      <div class="row"><button id="bAlign" class="primary">📐 2点で位置合わせ</button><button id="bReset">初期位置</button></div>
+      <ol class="steps" id="steps">
+        <li>① IFC 側の点1（通り芯交点・室の角にスナップ）</li>
+        <li>② PDF 側の同じ点1</li>
+        <li>③ IFC 側の点2</li>
+        <li>④ PDF 側の同じ点2</li>
+      </ol>
+      <div class="note">Esc で中止。点を打つ前にホイールで拡大できます。</div>
+    </section>
+    <section>
+      <h2>微調整</h2>
+      <div class="adj">
+        <span>X</span><input id="aX" type="number" step="10">
+        <span>Y</span><input id="aY" type="number" step="10">
+        <span>回転 °</span><input id="aR" type="number" step="0.1">
+        <span>倍率</span><input id="aS" type="number" step="0.001">
+      </div>
+      <div class="row" style="margin-top:6px"><label class="chk"><input type="checkbox" id="nudge">矢印キーで PDF を移動（10mm / Shift 100mm）</label></div>
+      <div class="note">推定縮尺：<b id="estScale">—</b></div>
+    </section>
+  </aside>
+  <div id="wrap">
+    <canvas id="cv"></canvas><canvas id="ov"></canvas>
+    <div id="guide"></div>
+    <div id="drop">PDF をドロップして現在の階に割り当て</div>
+    <div id="tip"></div>
+  </div>
+  <aside class="r">
+    <section>
+      <h2 id="roomTitle">室一覧</h2>
+      <table><thead><tr><th>室番号</th><th>室名</th><th class="n">面積㎡</th><th class="n">CH</th></tr></thead><tbody id="rooms"></tbody></table>
+      <div class="note" style="margin-top:6px">行クリックで図面上の室へ移動。CH はダミー値（IFC の天井高 Pset から取得する想定）。</div>
+    </section>
+  </aside>
+</main>
+<footer>
+  <span>階 <b id="sFloor">—</b></span>
+  <span>X <b id="sX">—</b></span>
+  <span>Y <b id="sY">—</b></span>
+  <span>表示 <b id="sZoom">—</b></span>
+  <span class="sp"></span>
+  <span>ドラッグ：移動　ホイール：拡大縮小　F：全体</span>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const GX = [0, 7200, 14400, 21600], GY = [0, 6000, 12000];
+const R = (no, name, x1, y1, x2, y2, ch) => ({ no, name, ch, poly: [[x1, y1], [x2, y1], [x2, y2], [x1, y2]] });
+const FLOORS = [
+  { name: 'RF', fl: 15600, rooms: [R('R01', '屋上', 0, 0, 21600, 12000, null)] },
+  { name: '3F', fl: 10400, rooms: [R('301', '執務室', 0, 0, 21600, 6000, 2700), R('302', '会議室', 0, 6000, 10800, 12000, 2600), R('303', 'WC', 10800, 6000, 14400, 12000, 2400), R('304', '倉庫', 14400, 6000, 21600, 12000, 2400)] },
+  { name: '2F', fl: 5200, rooms: [R('201', '執務室', 0, 0, 14400, 6000, 2700), R('202', '応接室', 14400, 0, 21600, 6000, 2600), R('203', '会議室1', 0, 6000, 7200, 12000, 2600), R('204', '会議室2', 7200, 6000, 14400, 12000, 2600), R('205', 'WC', 14400, 6000, 18000, 12000, 2400), R('206', '機械室', 18000, 6000, 21600, 12000, null)] },
+  { name: '1F', fl: 0, rooms: [R('101', 'エントランスホール', 0, 0, 7200, 6000, 3000), R('102', '事務室A', 7200, 0, 21600, 6000, 2700), R('103', '会議室', 0, 6000, 7200, 12000, 2600), R('104', '倉庫', 7200, 6000, 10800, 12000, 2400), R('105', '給湯室', 10800, 6000, 14400, 12000, 2400), R('106', '事務室B', 14400, 6000, 21600, 12000, 2700)] },
+];
+FLOORS.forEach(f => f.pdf = null);
+
+// ダミー PDF（最新図として 1F 事務室A を分割）
+function dummyPdf(f, split) {
+  const k = 0.1, m = 300, W = 3000, H = 2100;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const P = (x, y) => [m + x * k, H - 500 - y * k];
+  g.strokeStyle = '#999'; g.setLineDash([24, 6, 4, 6]); g.lineWidth = 1.5;
+  GX.forEach((x, i) => { const a = P(x, -1500), b = P(x, 13500); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); });
+  GY.forEach((y, i) => { const a = P(-1500, y), b = P(23100, y); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); });
+  g.setLineDash([]); g.font = '26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#333';
+  GX.forEach((x, i) => { const [px, py] = P(x, -2000); g.beginPath(); g.arc(px, py, 26, 0, 7); g.stroke(); g.fillText('X' + (i + 1), px, py); });
+  GY.forEach((y, i) => { const [px, py] = P(-2000, y); g.beginPath(); g.arc(px, py, 26, 0, 7); g.stroke(); g.fillText('Y' + (i + 1), px, py); });
+  let rooms = f.rooms.map(r => ({ ...r }));
+  if (split) { rooms = rooms.filter(r => r.no !== '102'); rooms.push(R('102', '事務室A', 7200, 0, 14400, 6000), R('107', '事務室C（追加）', 14400, 0, 21600, 6000)); }
+  g.strokeStyle = '#111'; g.lineWidth = 5;
+  rooms.forEach(r => { g.beginPath(); r.poly.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...P(...p))); g.closePath(); g.stroke(); });
+  g.fillStyle = '#111'; g.font = '30px sans-serif';
+  rooms.forEach(r => { const xs = r.poly.map(p => p[0]), ys = r.poly.map(p => p[1]); const [px, py] = P((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2); g.fillText(r.name, px, py); });
+  g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(20, 20, W - 40, H - 40);
+  g.strokeRect(W - 820, H - 220, 800, 200); g.font = '34px sans-serif'; g.textAlign = 'left';
+  g.fillText(`${f.name} 平面図（ダミー PDF）  S=1/100`, W - 790, H - 150); g.font = '24px sans-serif'; g.fillText('最新設計図 想定 ／ IFC との差分あり', W - 790, H - 90);
+  return { canvas: c, name: `${f.name}_平面図（ダミー）.pdf`, ptPerPx: 72 / 254, t0: { s: 11.5, r: 2.5, x: 2500, y: -1800 } };
+}
+['1F', '2F'].forEach(n => { const f = FLOORS.find(f => f.name === n); f.pdf = dummyPdf(f, n === '1F'); f.pdf.t = { ...f.pdf.t0 }; });
+
+let cur = FLOORS[3], pdfOnTop = true, selRoom = null, hoverRoom = null;
+const view = { sc: 0.04, ox: 0, oy: 0 };
+const cv = $('cv'), ctx = cv.getContext('2d'), ov = $('ov'), octx = ov.getContext('2d'), wrap = $('wrap');
+let dpr = 1, mouse = null;
+
+function resize() {
+  dpr = devicePixelRatio || 1;
+  for (const c of [cv, ov]) { c.width = wrap.clientWidth * dpr; c.height = wrap.clientHeight * dpr; }
+  draw();
+}
+const w2s = (x, y) => [x * view.sc + view.ox, -y * view.sc + view.oy];
+const s2w = (x, y) => [(x - view.ox) / view.sc, -(y - view.oy) / view.sc];
+function fit() {
+  let b = [-3000, -3000, 24600, 15000];
+  if (cur.pdf && $('vPdf').checked) {
+    const { width: w, height: h } = cur.pdf.canvas;
+    for (const [u, v] of [[0, 0], [w, 0], [0, h], [w, h]]) { const [x, y] = pdf2w(cur.pdf.t, u, v); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; }
+  }
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  view.sc = Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])) * 0.92;
+  view.ox = W / 2 - (b[0] + b[2]) / 2 * view.sc; view.oy = H / 2 + (b[1] + b[3]) / 2 * view.sc;
+  draw();
+}
+
+// PDF ピクセル ⇔ ワールド（mm）
+function pdfMat(t) { const r = t.r * Math.PI / 180; return { c: Math.cos(r) * t.s, s: Math.sin(r) * t.s, x: t.x, y: t.y }; }
+function pdf2w(t, u, v) { const m = pdfMat(t); return [m.x + m.c * u + m.s * v, m.y + m.s * u - m.c * v]; }
+function w2pdf(t, x, y) { const r = t.r * Math.PI / 180, dx = x - t.x, dy = y - t.y; return [(Math.cos(r) * dx + Math.sin(r) * dy) / t.s, -(-Math.sin(r) * dx + Math.cos(r) * dy) / t.s]; }
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const HUES = [210, 150, 35, 280, 0, 180, 95];
+
+function drawIfc(alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  const line = dark() ? '#cfd5dd' : '#2b3340';
+  if ($('vGrid').checked) {
+    ctx.strokeStyle = dark() ? '#7a8494' : '#8a94a3'; ctx.lineWidth = 1; ctx.setLineDash([12, 4, 2, 4]);
+    GX.forEach(x => { ctx.beginPath(); ctx.moveTo(...w2s(x, -1500)); ctx.lineTo(...w2s(x, 13500)); ctx.stroke(); });
+    GY.forEach(y => { ctx.beginPath(); ctx.moveTo(...w2s(-1500, y)); ctx.lineTo(...w2s(23100, y)); ctx.stroke(); });
+    ctx.setLineDash([]); ctx.fillStyle = line; ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const rr = Math.max(9, 500 * view.sc);
+    GX.forEach((x, i) => { const [a, b] = w2s(x, -2100); ctx.beginPath(); ctx.arc(a, b, rr, 0, 7); ctx.stroke(); ctx.fillText('X' + (i + 1), a, b); });
+    GY.forEach((y, i) => { const [a, b] = w2s(-2100, y); ctx.beginPath(); ctx.arc(a, b, rr, 0, 7); ctx.stroke(); ctx.fillText('Y' + (i + 1), a, b); });
+  }
+  cur.rooms.forEach((r, i) => {
+    ctx.beginPath(); r.poly.forEach((p, j) => ctx[j ? 'lineTo' : 'moveTo'](...w2s(...p))); ctx.closePath();
+    if ($('vFill').checked || r === selRoom || r === hoverRoom) {
+      const h = HUES[i % HUES.length], a = r === selRoom ? .45 : r === hoverRoom ? .32 : .18;
+      ctx.fillStyle = `hsla(${h},60%,${dark() ? 45 : 60}%,${a})`; ctx.fill();
+    }
+    ctx.strokeStyle = line; ctx.lineWidth = r === selRoom ? 3 : 2; ctx.stroke();
+  });
+  if ($('vLabel').checked) {
+    ctx.fillStyle = line; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    cur.rooms.forEach(r => {
+      const [cx, cy] = centroid(r.poly), [a, b] = w2s(cx, cy);
+      ctx.font = '600 12px sans-serif'; ctx.fillText(r.name, a, b - 8);
+      ctx.font = '11px sans-serif'; ctx.fillText(`${r.no}${r.ch ? '　CH' + r.ch : ''}`, a, b + 8);
+    });
+  }
+  ctx.restore();
+}
+function drawPdf(alpha) {
+  const p = cur.pdf; if (!p) return;
+  const m = pdfMat(p.t), k = view.sc;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.setTransform(dpr * k * m.c, -dpr * k * m.s, dpr * k * m.s, dpr * k * m.c, dpr * (k * m.x + view.ox), dpr * (-k * m.y + view.oy));
+  ctx.imageSmoothingQuality = 'high';
+  if (dark()) ctx.filter = 'invert(0.88) hue-rotate(180deg)';
+  ctx.drawImage(p.canvas, 0, 0);
+  ctx.restore();
+}
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let aI = $('vIfc').checked ? $('oIfc').value / 100 : 0, aP = $('vPdf').checked ? $('oPdf').value / 100 : 0;
+  if (align) { if (align.step % 2 === 0) { aI = 1; aP = Math.min(aP, .25); } else { aP = 1; aI = .2; } }
+  const ifcFirst = align ? align.step % 2 === 1 : pdfOnTop;
+  if (ifcFirst) { if (aI) drawIfc(aI); if (aP) { drawPdf(aP); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } }
+  else { if (aP) { drawPdf(aP); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } if (aI) drawIfc(aI); }
+  drawAlignMarks();
+  drawOverlay();
+  $('sZoom').textContent = `${(view.sc * 1000).toFixed(1)} px/m`;
+}
+
+// 位置合わせ
+let align = null;
+function startAlign() {
+  if (!cur.pdf) { alert('この階には PDF が割り当てられていません'); return; }
+  align = { step: 0, w: [], p: [] }; $('bAlign').textContent = '中止（Esc）'; $('bAlign').classList.remove('primary'); stepsUi(); draw();
+}
+function endAlign() { align = null; $('bAlign').textContent = '📐 2点で位置合わせ'; $('bAlign').classList.add('primary'); stepsUi(); draw(); }
+function stepsUi() {
+  [...$('steps').children].forEach((li, i) => { li.className = !align ? '' : i < align.step ? 'done' : i === align.step ? 'cur' : ''; });
+  const g = $('guide');
+  if (align) { g.style.display = 'block'; g.textContent = ['① IFC 側の点1をクリック', '② PDF 側で同じ点1をクリック', '③ IFC 側の点2をクリック', '④ PDF 側で同じ点2をクリック'][align.step]; }
+  else g.style.display = 'none';
+}
+function snapPts() { const s = []; GX.forEach(x => GY.forEach(y => s.push([x, y]))); cur.rooms.forEach(r => r.poly.forEach(p => s.push(p))); return s; }
+function snap(sx, sy) {
+  let best = null, bd = 14;
+  for (const p of snapPts()) { const [a, b] = w2s(...p), d = Math.hypot(a - sx, b - sy); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+function alignClick(sx, sy) {
+  const ifcStep = align.step % 2 === 0;
+  if (ifcStep) { const p = snap(sx, sy) || s2w(sx, sy); align.w.push(p); }
+  else { const [x, y] = s2w(sx, sy); align.p.push(w2pdf(cur.pdf.t, x, y)); }
+  align.step++;
+  if (align.step === 4) {
+    const [w1, w2] = align.w, [p1, p2] = align.p;
+    const L1 = [p1[0], -p1[1]], L2 = [p2[0], -p2[1]];
+    const dL = [L2[0] - L1[0], L2[1] - L1[1]], dW = [w2[0] - w1[0], w2[1] - w1[1]];
+    const lenL = Math.hypot(...dL);
+    if (lenL < 1 || Math.hypot(...dW) < 1) { alert('2点が近すぎます。離れた2点を選んでください'); endAlign(); return; }
+    const s = Math.hypot(...dW) / lenL, r = Math.atan2(dW[1], dW[0]) - Math.atan2(dL[1], dL[0]);
+    const c = Math.cos(r) * s, n = Math.sin(r) * s;
+    cur.pdf.t = { s, r: r * 180 / Math.PI, x: w1[0] - (c * L1[0] - n * L1[1]), y: w1[1] - (n * L1[0] + c * L1[1]) };
+    endAlign(); syncAdj();
+    return;
+  }
+  stepsUi(); draw();
+}
+function drawAlignMarks() {
+  if (!align) return;
+  const mark = (x, y, col, label) => { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.moveTo(x - 12, y); ctx.lineTo(x + 12, y); ctx.moveTo(x, y - 12); ctx.lineTo(x, y + 12); ctx.stroke(); ctx.fillStyle = col; ctx.font = '600 12px sans-serif'; ctx.textAlign = 'left'; ctx.fillText(label, x + 10, y - 10); };
+  align.w.forEach((p, i) => mark(...w2s(...p), css('--pt'), 'IFC ' + (i + 1)));
+  align.p.forEach((p, i) => mark(...w2s(...pdf2w(cur.pdf.t, ...p)), css('--pt2'), 'PDF ' + (i + 1)));
+}
+function drawOverlay() {
+  octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
+  if (!align || !mouse) return;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let [mx, my] = mouse;
+  const sp = align.step % 2 === 0 ? snap(mx, my) : null;
+  if (sp) [mx, my] = w2s(...sp);
+  const R = 70, Z = 4, cx = mouse[0] + 90, cy = mouse[1] - 90;
+  octx.save(); octx.beginPath(); octx.arc(cx, cy, R, 0, 7); octx.clip();
+  octx.fillStyle = css('--view'); octx.fillRect(cx - R, cy - R, R * 2, R * 2);
+  octx.drawImage(cv, (mx - R / Z) * dpr, (my - R / Z) * dpr, (R * 2 / Z) * dpr, (R * 2 / Z) * dpr, cx - R, cy - R, R * 2, R * 2);
+  octx.restore();
+  octx.strokeStyle = align.step % 2 === 0 ? css('--pt') : css('--pt2'); octx.lineWidth = 2;
+  octx.beginPath(); octx.arc(cx, cy, R, 0, 7); octx.stroke();
+  octx.beginPath(); octx.moveTo(cx - 14, cy); octx.lineTo(cx + 14, cy); octx.moveTo(cx, cy - 14); octx.lineTo(cx, cy + 14); octx.stroke();
+  if (sp) { octx.fillStyle = octx.strokeStyle; octx.font = '600 11px sans-serif'; octx.fillText('スナップ', cx - 22, cy + R - 10); octx.beginPath(); octx.rect(mx - 6, my - 6, 12, 12); octx.stroke(); }
+}
+
+// 微調整
+function syncAdj() {
+  const t = cur.pdf?.t;
+  for (const [id, k, d] of [['aX', 'x', 0], ['aY', 'y', 0], ['aR', 'r', 2], ['aS', 's', 3]]) { $(id).value = t ? t[k].toFixed(d) : ''; $(id).disabled = !t; }
+  if (t) { const ratio = t.s / (cur.pdf.ptPerPx * 25.4 / 72); $('estScale').textContent = `1/${Math.round(ratio)}`; } else $('estScale').textContent = '—';
+  draw();
+}
+for (const [id, k] of [['aX', 'x'], ['aY', 'y'], ['aR', 'r'], ['aS', 's']]) $(id).addEventListener('input', e => { const v = parseFloat(e.target.value); if (cur.pdf && isFinite(v) && (k !== 's' || v > 0)) { cur.pdf.t[k] = v; syncAdj(); } });
+
+// 室
+const area = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2 / 1e6;
+const centroid = p => [p.reduce((s, a) => s + a[0], 0) / p.length, p.reduce((s, a) => s + a[1], 0) / p.length];
+const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+function roomsUi() {
+  $('roomTitle').textContent = `室一覧（${cur.name}・${cur.rooms.length}室）`;
+  $('rooms').innerHTML = '';
+  cur.rooms.forEach(r => {
+    const tr = document.createElement('tr'); if (r === selRoom) tr.className = 'sel';
+    tr.innerHTML = `<td>${r.no}</td><td>${r.name}</td><td class="n">${area(r.poly).toFixed(1)}</td><td class="n">${r.ch ?? '—'}</td>`;
+    tr.onclick = () => { selRoom = r; zoomTo(r); roomsUi(); };
+    $('rooms').appendChild(tr);
+  });
+}
+function zoomTo(r) {
+  const xs = r.poly.map(p => p[0]), ys = r.poly.map(p => p[1]), W = wrap.clientWidth, H = wrap.clientHeight;
+  const b = [Math.min(...xs) - 2000, Math.min(...ys) - 2000, Math.max(...xs) + 2000, Math.max(...ys) + 2000];
+  view.sc = Math.min(W / (b[2] - b[0]), H / (b[3] - b[1]));
+  view.ox = W / 2 - (b[0] + b[2]) / 2 * view.sc; view.oy = H / 2 + (b[1] + b[3]) / 2 * view.sc; draw();
+}
+
+// フロア
+function floorsUi() {
+  $('floors').innerHTML = '';
+  FLOORS.forEach(f => {
+    const b = document.createElement('button'); if (f === cur) b.className = 'on';
+    b.innerHTML = `<span>${f.name}　<small>FL+${f.fl}</small></span><small>${f.pdf ? '📄 PDF' : '<span class="warn">PDF 未割当</span>'}</small>`;
+    b.onclick = () => { if (align) endAlign(); cur = f; selRoom = null; floorsUi(); roomsUi(); syncAdj(); };
+    $('floors').appendChild(b);
+  });
+  $('sFloor').textContent = cur.name;
+  $('pdfName').textContent = cur.pdf ? cur.pdf.name : 'PDF（未割当）';
+  $('pdfName').title = $('pdfName').textContent;
+}
+
+// PDF 読込（pdf.js）
+let pdfjs = null;
+async function loadPdfjs() {
+  if (pdfjs) return pdfjs;
+  await new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
+  pdfjs = window.pdfjsLib; pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  return pdfjs;
+}
+async function openPdf(file) {
+  try {
+    const lib = await loadPdfjs();
+    const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 });
+    const scale = Math.min(6000 / Math.max(v1.width, v1.height), 4), vp = page.getViewport({ scale });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    const s0 = 25.4 / 72 / scale * 100;
+    cur.pdf = { canvas: c, name: file.name + (doc.numPages > 1 ? `（1/${doc.numPages}ページ）` : ''), ptPerPx: 1 / scale, t0: { s: s0, r: 0, x: -2000, y: 13000 } };
+    cur.pdf.t = { ...cur.pdf.t0 };
+    floorsUi(); syncAdj(); fit();
+  } catch (e) { alert('PDF を読み込めませんでした（pdf.js の取得に失敗した可能性があります）\n' + e); }
+}
+$('bPdf').onclick = () => $('fPdf').click();
+$('fPdf').onchange = e => { if (e.target.files[0]) openPdf(e.target.files[0]); e.target.value = ''; };
+wrap.addEventListener('dragover', e => { e.preventDefault(); $('drop').style.display = 'flex'; });
+wrap.addEventListener('dragleave', () => $('drop').style.display = 'none');
+wrap.addEventListener('drop', e => { e.preventDefault(); $('drop').style.display = 'none'; const f = e.dataTransfer.files[0]; if (f && /pdf$/i.test(f.name)) openPdf(f); });
+
+// 操作
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.offsetX, y: e.offsetY, ox: view.ox, oy: view.oy, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  mouse = [e.offsetX, e.offsetY];
+  const [x, y] = s2w(...mouse); $('sX').textContent = Math.round(x).toLocaleString(); $('sY').textContent = Math.round(y).toLocaleString();
+  if (drag) {
+    const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+    if (Math.hypot(dx, dy) > 3) drag.moved = true;
+    if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; cv.style.cursor = 'grabbing'; }
+  }
+  const h = align ? null : cur.rooms.find(r => inPoly(x, y, r.poly)) || null;
+  const tip = $('tip');
+  if (h && !drag?.moved) { tip.style.display = 'block'; tip.style.left = e.offsetX + 14 + 'px'; tip.style.top = e.offsetY + 14 + 'px'; tip.innerHTML = `<b>${h.no} ${h.name}</b><br>${area(h.poly).toFixed(1)}㎡　CH ${h.ch ?? '—'}`; }
+  else tip.style.display = 'none';
+  hoverRoom = h; cv.style.cursor = align ? 'crosshair' : drag?.moved ? 'grabbing' : 'default';
+  draw();
+});
+cv.addEventListener('pointerup', e => {
+  if (drag && !drag.moved) {
+    if (align) alignClick(e.offsetX, e.offsetY);
+    else { const [x, y] = s2w(e.offsetX, e.offsetY); selRoom = cur.rooms.find(r => inPoly(x, y, r.poly)) || null; roomsUi(); draw(); }
+  }
+  drag = null; cv.style.cursor = align ? 'crosshair' : 'default';
+});
+cv.addEventListener('pointerleave', () => { mouse = null; hoverRoom = null; $('tip').style.display = 'none'; draw(); });
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f = Math.exp(-e.deltaY * 0.0015), [x, y] = [e.offsetX, e.offsetY];
+  view.ox = x - (x - view.ox) * f; view.oy = y - (y - view.oy) * f; view.sc *= f; draw();
+}, { passive: false });
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
+  if (e.key === 'Escape' && align) endAlign();
+  if (e.key === 'f' || e.key === 'F') fit();
+  if ($('nudge').checked && cur.pdf && e.key.startsWith('Arrow')) {
+    e.preventDefault(); const d = e.shiftKey ? 100 : 10;
+    cur.pdf.t.x += e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0;
+    cur.pdf.t.y += e.key === 'ArrowUp' ? d : e.key === 'ArrowDown' ? -d : 0;
+    syncAdj();
+  }
+});
+$('bAlign').onclick = () => align ? endAlign() : startAlign();
+$('bReset').onclick = () => { if (cur.pdf) { cur.pdf.t = { ...cur.pdf.t0 }; syncAdj(); } };
+$('bFit').onclick = fit;
+$('bOrder').onclick = () => { pdfOnTop = !pdfOnTop; $('bOrder').textContent = `⇅ 重ね順：${pdfOnTop ? 'PDF' : 'IFC'} が上`; draw(); };
+for (const id of ['vIfc', 'vPdf', 'vGrid', 'vFill', 'vLabel']) $(id).onchange = draw;
+for (const id of ['oIfc', 'oPdf']) $(id).oninput = () => { $(id + 'V').textContent = $(id).value + '%'; draw(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+addEventListener('resize', resize);
+
+floorsUi(); roomsUi(); syncAdj(); resize(); fit();
+</script>
+</body>
+</html>
