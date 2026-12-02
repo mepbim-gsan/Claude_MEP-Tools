@@ -69,6 +69,16 @@ td input{width:64px}
 td input.w{width:90px}
 .kbd{font-size:11px;color:var(--sub);line-height:1.8}
 .kbd b{display:inline-block;min-width:16px;padding:0 4px;border:1px solid var(--border);border-radius:3px;text-align:center;color:var(--text);font-weight:600}
+#selbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:none;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:4px;box-shadow:0 2px 10px rgba(0,0,0,.15);white-space:nowrap}
+#selbar button{padding:3px 8px}
+#selbar .cnt{align-self:center;color:var(--sub);font-size:12px;padding:0 6px}
+#dlg{position:absolute;right:12px;top:56px;width:330px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:12px;display:none}
+#dlg h3{margin:0 0 8px;font-size:14px}
+#dlg .f{display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center;margin-bottom:6px}
+#dlg input[type=number]{width:52px}
+#dlg select,#dlg input[type=number]{font:inherit;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text)}
+#dlg .btns{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+td.act button{padding:0 6px;font-size:12px}
 </style>
 </head>
 <body>
@@ -143,7 +153,10 @@ td input.w{width:90px}
         クリック：選択　<b>Ctrl</b>+クリック：追加選択<br>
         ドラッグ：移動（選択中の機器）<br>
         <b>Ctrl</b>+<b>C</b> / <b>V</b>：コピー / カーソル位置に貼付け<br>
-        <b>Delete</b>：削除　<b>Esc</b>：配置終了・選択解除
+        <b>Delete</b>：削除　<b>Esc</b>：配置終了・選択解除<br>
+        <b>Ctrl</b>+<b>Z</b> / <b>Y</b>：元に戻す / やり直し<br>
+        室を右クリック：均等配置<br>
+        ドラッグ中はほかの機器・室中心と芯がそろう位置にガイド線
       </div>
     </section>
     </div>
@@ -153,13 +166,22 @@ td input.w{width:90px}
     <div id="guide"></div>
     <div id="drop">PDF をドロップして現在の階に割り当て</div>
     <div id="tip"></div>
+    <div id="selbar">
+      <span class="cnt" id="selCnt"></span>
+      <button data-op="ax" title="X 芯揃え（縦一列。最初に選んだ機器に合わせる）">⫼ X芯</button>
+      <button data-op="ay" title="Y 芯揃え（横一列。最初に選んだ機器に合わせる）">☰ Y芯</button>
+      <button data-op="dx" title="横方向に等間隔（両端は固定）">↔ 横等間隔</button>
+      <button data-op="dy" title="縦方向に等間隔（両端は固定）">↕ 縦等間隔</button>
+      <button data-op="arr" title="配列コピー">⧉ 配列コピー</button>
+    </div>
+    <div id="dlg"></div>
   </div>
   <aside class="r">
     <div class="tabs" id="rtabs"><button class="on" data-t="0">室</button><button data-t="1" id="rtabEq">機器一覧</button></div>
     <div id="rt0">
     <section>
       <h2 id="roomTitle">室一覧</h2>
-      <table><thead><tr><th>室番号</th><th>室名</th><th class="n">面積㎡</th><th class="n">CH</th></tr></thead><tbody id="rooms"></tbody></table>
+      <table><thead><tr><th>室番号</th><th>室名</th><th class="n">面積㎡</th><th class="n">CH</th><th class="n">台数</th><th></th></tr></thead><tbody id="rooms"></tbody></table>
       <div class="note" style="margin-top:6px">行クリックで図面上の室へ移動。CH はダミー値（IFC の天井高 Pset から取得する想定）。</div>
     </section>
     </div>
@@ -419,7 +441,9 @@ function roomsUi() {
   $('rooms').innerHTML = '';
   cur.rooms.forEach(r => {
     const tr = document.createElement('tr'); if (r === selRoom) tr.className = 'sel';
-    tr.innerHTML = `<td>${r.no}</td><td>${r.name}</td><td class="n">${area(r.poly).toFixed(1)}</td><td class="n">${r.ch ?? '—'}</td>`;
+    const cnt = plots.filter(p => p.floor === cur.name && p.room === r.no).length;
+    tr.innerHTML = `<td>${r.no}</td><td>${r.name}</td><td class="n">${area(r.poly).toFixed(1)}</td><td class="n">${r.ch ?? '—'}</td><td class="n">${cnt || ''}</td><td class="act"><button title="この室に均等配置">⊞ 配置</button></td>`;
+    tr.querySelector('button').onclick = e => { e.stopPropagation(); selRoom = r; roomsUi(); openEven(r); };
     tr.onclick = () => { selRoom = r; zoomTo(r); roomsUi(); };
     $('rooms').appendChild(tr);
   });
@@ -506,7 +530,7 @@ function treeUi() {
         const ic = document.createElement('canvas'); ic.width = ic.height = 60;
         const g = ic.getContext('2d'), k = 50 / Math.max(t.w, t.d); drawSym(g, TYPES[t.id], 30, 30, 0, k, {});
         b.appendChild(ic); b.insertAdjacentHTML('beforeend', `<span>${t.name}<small>${t.w}×${t.d}　${{ ceiling: '天井', floor: '床置', wall: '壁付' }[t.mount] || t.mount}</small></span>`);
-        b.onclick = () => { place = place?.type === t.id ? null : { type: t.id, rot: 0 }; sel.clear(); treeUi(); modeUi(); draw(); };
+        b.onclick = () => { closeDlg(); place = place?.type === t.id ? null : { type: t.id, rot: 0 }; sel.clear(); treeUi(); changed(); };
         el.appendChild(b);
       });
     });
@@ -581,13 +605,20 @@ function drawPlots() {
     let [x, y] = s2w(...mouse); if (place.snap) [x, y] = place.snap;
     drawSym(ctx, TYPES[place.type], ...w2s(x, y), place.rot, view.sc, { ghost: true });
   }
+  if (preview) preview.pts.forEach(q => drawSym(ctx, TYPES[q[2]?.type || preview.type], ...w2s(q[0], q[1]), q[2]?.rot ?? preview.rot, view.sc, { ghost: true }));
+  if (guides.length) {
+    ctx.save(); ctx.strokeStyle = css('--pt'); ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+    const W = wrap.clientWidth, H = wrap.clientHeight;
+    guides.forEach(([k, v]) => { ctx.beginPath(); if (k === 'x') { const a = w2s(v, 0)[0]; ctx.moveTo(a, 0); ctx.lineTo(a, H); } else { const b = w2s(0, v)[1]; ctx.moveTo(0, b); ctx.lineTo(W, b); } ctx.stroke(); });
+    ctx.restore();
+  }
   if (snapMark) { const [a, b] = w2s(...snapMark); ctx.strokeStyle = css('--pt'); ctx.lineWidth = 1.5; ctx.strokeRect(a - 6, b - 6, 12, 12); }
 }
 function modeUi() {
   $('hint').textContent = place ? `配置中：${TYPES[place.type].t.name}　クリック：配置　R：90°回転　Shift：スナップ　Esc：終了` : sel.size ? `${sel.size} 台選択中　ドラッグ：移動　R：回転　Ctrl+C/V：コピー　Delete：削除` : 'ドラッグ：移動　ホイール：拡大縮小　F：全体';
   cv.style.cursor = place || align || trim ? 'crosshair' : 'default';
 }
-function changed() { eqUi(); modeUi(); draw(); }
+function changed() { eqUi(); roomsUi(); modeUi(); selbarUi(); draw(); }
 
 // 機器一覧
 function filtersUi() {
@@ -615,7 +646,7 @@ function eqUi() {
     MASTER.fields.forEach(f => {
       const td = document.createElement('td'), inp = document.createElement('input');
       inp.type = f.type === 'number' ? 'number' : 'text'; inp.value = p[f.key] ?? ''; if (f.type !== 'number') inp.className = 'w';
-      inp.onclick = e => e.stopPropagation(); inp.onchange = () => { p[f.key] = inp.value; };
+      inp.onclick = e => e.stopPropagation(); inp.onchange = () => { pushUndo(); p[f.key] = inp.value; };
       td.appendChild(inp); tr.appendChild(td);
     });
     tr.onclick = e => {
@@ -634,6 +665,129 @@ for (const [tabs, pre] of [['ltabs', 'lt'], ['rtabs', 'rt']]) $(tabs).onclick = 
   [...$(tabs).children].forEach(x => x.classList.toggle('on', x === b));
   [0, 1].forEach(i => $(pre + i).hidden = String(i) !== b.dataset.t);
 };
+
+// 元に戻す
+let undoS = [], redoS = [], preview = null, guides = [];
+const snap0 = () => plots.map(p => ({ ...p }));
+function pushUndo() { undoS.push(snap0()); if (undoS.length > 100) undoS.shift(); redoS = []; }
+function restore(from, to) { if (!from.length) return; to.push(snap0()); plots = from.pop(); sel.clear(); changed(); }
+function refreshRooms(list) { list.forEach(p => { const f = FLOORS.find(f => f.name === p.floor); p.room = roomAt(f, p.x, p.y)?.no ?? ''; }); }
+
+// ガイド線（他の機器・室中心と芯をそろえる）
+function guideSnap(x, y, skip) {
+  const tol = 8 / view.sc, xs = [], ys = [];
+  plots.forEach(p => { if (p.floor === cur.name && !skip.has(p)) { xs.push(p.x); ys.push(p.y); } });
+  cur.rooms.forEach(r => { const c = centroid(r.poly); xs.push(c[0]); ys.push(c[1]); });
+  let gx = null, gy = null, bx = tol, by = tol;
+  xs.forEach(v => { const d = Math.abs(v - x); if (d < bx) { bx = d; gx = v; } });
+  ys.forEach(v => { const d = Math.abs(v - y); if (d < by) { by = d; gy = v; } });
+  guides = []; if (gx !== null) guides.push(['x', gx]); if (gy !== null) guides.push(['y', gy]);
+  return [gx ?? x, gy ?? y];
+}
+
+// 選択ツールバー（芯揃え・等間隔・配列コピー）
+function selbarUi() {
+  const n = sel.size, bar = $('selbar');
+  bar.style.display = n && !place && !align && !trim ? 'flex' : 'none';
+  $('selCnt').textContent = `${n} 台`;
+  bar.querySelectorAll('button').forEach(b => b.disabled = b.dataset.op !== 'arr' && n < (b.dataset.op[0] === 'd' ? 3 : 2));
+}
+$('selbar').onclick = e => {
+  const op = e.target.closest('button')?.dataset.op; if (!op) return;
+  const list = [...sel];
+  if (op === 'arr') { openArray(); return; }
+  pushUndo();
+  if (op === 'ax') list.forEach(p => p.x = list[0].x);
+  if (op === 'ay') list.forEach(p => p.y = list[0].y);
+  if (op === 'dx' || op === 'dy') {
+    const k = op === 'dx' ? 'x' : 'y', o = [...list].sort((a, b) => a[k] - b[k]), a = o[0][k], step = (o[o.length - 1][k] - a) / (o.length - 1);
+    o.forEach((p, i) => p[k] = a + step * i);
+  }
+  refreshRooms(list); changed();
+};
+
+// ダイアログ：均等配置・配列コピー
+function closeDlg() { $('dlg').style.display = 'none'; preview = null; draw(); }
+function typeOptions(sel0) { return Object.values(TYPES).map(T => `<option value="${T.t.id}" ${T.t.id === sel0 ? 'selected' : ''}>${T.c.name}：${T.t.name}</option>`).join(''); }
+let lastEven = { type: 'IDU-4W', mode: 'n', n: 4, r: 2, c: 2, rot: 0 };
+function autoGrid(n, W, H) {
+  let best = null;
+  for (let c = 1; c <= n; c++) {
+    const r = Math.ceil(n / c), waste = r * c - n, cell = (W / c) / (H / r), score = Math.abs(Math.log(cell)) + waste * .6;
+    if (!best || score < best.score) best = { r, c, score };
+  }
+  return best;
+}
+function evenPts(room, r, c, n) {
+  const xs = room.poly.map(p => p[0]), ys = room.poly.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), cw = (x1 - x0) / c, ch = (y1 - y0) / r, pts = [];
+  for (let i = 0; i < r; i++) {
+    const cnt = Math.min(c, n - c * i); if (cnt <= 0) break;
+    for (let j = 0; j < cnt; j++) pts.push([x0 + (j + .5 + (c - cnt) / 2) * cw, y1 - (i + .5) * ch]);
+  }
+  return pts.filter(q => inPoly(q[0], q[1], room.poly));
+}
+function openEven(room) {
+  if (place) { lastEven.type = place.type; place = null; treeUi(); }
+  sel.clear(); changed();
+  const d = $('dlg'), L = lastEven;
+  d.innerHTML = `<h3>⊞ 均等配置：${room.no} ${room.name}</h3>
+    <div class="f"><span>タイプ</span><select id="eType">${typeOptions(L.type)}</select></div>
+    <div class="f"><span>指定</span><span><label><input type="radio" name="eMode" value="n" ${L.mode === 'n' ? 'checked' : ''}> 台数</label> <input type="number" id="eN" min="1" max="100" value="${L.n}"></span></div>
+    <div class="f"><span></span><span><label><input type="radio" name="eMode" value="rc" ${L.mode === 'rc' ? 'checked' : ''}> 行×列</label> <input type="number" id="eR" min="1" max="20" value="${L.r}"> × <input type="number" id="eC" min="1" max="20" value="${L.c}"></span></div>
+    <div class="f"><span>回転</span><select id="eRot">${[0, 90, 180, 270].map(v => `<option ${v === L.rot ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="note" id="eInfo"></div>
+    <div class="btns"><button id="eCancel">キャンセル</button><button class="primary" id="eOk">配置</button></div>`;
+  d.style.display = 'block';
+  const xs = room.poly.map(p => p[0]), ys = room.poly.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), H = Math.max(...ys) - Math.min(...ys);
+  const upd = () => {
+    L.type = $('eType').value; L.mode = d.querySelector('input[name=eMode]:checked').value; L.n = Math.max(1, +$('eN').value || 1); L.r = Math.max(1, +$('eR').value || 1); L.c = Math.max(1, +$('eC').value || 1); L.rot = +$('eRot').value;
+    let r, c, n;
+    if (L.mode === 'n') { ({ r, c } = autoGrid(L.n, W, H)); n = L.n; } else { r = L.r; c = L.c; n = r * c; }
+    const pts = evenPts(room, r, c, n);
+    preview = { type: L.type, rot: L.rot, pts };
+    $('eInfo').textContent = `${r} 行 × ${c} 列で ${pts.length} 台（ピッチ X ${Math.round(W / c)} / Y ${Math.round(H / r)} mm）`;
+    draw();
+  };
+  d.querySelectorAll('input,select').forEach(el => el.oninput = upd);
+  $('eCancel').onclick = closeDlg;
+  $('eOk').onclick = () => {
+    if (!preview?.pts.length) return;
+    pushUndo(); sel.clear();
+    preview.pts.forEach(q => sel.add(addPlot(preview.type, q[0], q[1], preview.rot)));
+    closeDlg(); changed();
+  };
+  upd();
+}
+let lastArr = { n: 3, px: 3600, py: 0 };
+function openArray() {
+  const d = $('dlg'), L = lastArr;
+  d.innerHTML = `<h3>⧉ 配列コピー（${sel.size} 台）</h3>
+    <div class="f"><span>コピー数</span><input type="number" id="aN" min="1" max="50" value="${L.n}"></div>
+    <div class="f"><span>X ピッチ</span><span><input type="number" id="aPx" step="100" value="${L.px}"> mm</span></div>
+    <div class="f"><span>Y ピッチ</span><span><input type="number" id="aPy" step="100" value="${L.py}"> mm</span></div>
+    <div class="note">右・上がプラス。元の機器は残り、コピー数ぶん増えます。</div>
+    <div class="btns"><button id="aCancel">キャンセル</button><button class="primary" id="aOk">コピー</button></div>`;
+  d.style.display = 'block';
+  const src = [...sel];
+  const upd = () => {
+    L.n = Math.max(1, +$('aN').value || 1); L.px = +$('aPx').value || 0; L.py = +$('aPy').value || 0;
+    const pts = []; for (let i = 1; i <= L.n; i++) src.forEach(p => pts.push([p.x + L.px * i, p.y + L.py * i, p]));
+    preview = { type: src[0].type, rot: src[0].rot, pts, multi: true }; draw();
+  };
+  d.querySelectorAll('input').forEach(el => el.oninput = upd);
+  $('aCancel').onclick = closeDlg;
+  $('aOk').onclick = () => {
+    pushUndo(); const add = [];
+    for (let i = 1; i <= L.n; i++) src.forEach(p => add.push(addPlot(p.type, p.x + L.px * i, p.y + L.py * i, p.rot, { capacity: p.capacity, system_odu: p.system_odu, note: p.note })));
+    sel.clear(); add.forEach(p => sel.add(p)); closeDlg(); changed();
+  };
+  upd();
+}
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault(); if (align || trim) return;
+  const r = roomAt(cur, ...s2w(e.offsetX, e.offsetY)); if (r) { selRoom = r; roomsUi(); openEven(r); }
+});
 
 // 操作
 let drag = null;
@@ -659,9 +813,12 @@ cv.addEventListener('pointermove', e => {
   if (drag?.move) {
     if (Math.hypot(e.offsetX - drag.x, e.offsetY - drag.y) > 3) drag.moved = true;
     if (drag.moved) {
+      if (!drag.undo) { pushUndo(); drag.undo = true; }
       const o = drag.orig.find(q => q[0] === drag.hit);
       let dx = x - drag.wx, dy = y - drag.wy;
+      guides = [];
       if (e.shiftKey) { const t = snapTarget(o[1] + dx, o[2] + dy); if (t) { dx = t[0] - o[1]; dy = t[1] - o[2]; snapMark = t; } }
+      else { const g = guideSnap(o[1] + dx, o[2] + dy, sel); dx = g[0] - o[1]; dy = g[1] - o[2]; }
       drag.orig.forEach(([p, ox, oy]) => { p.x = ox + dx; p.y = oy + dy; });
     }
     $('tip').style.display = 'none'; draw(); return;
@@ -671,7 +828,7 @@ cv.addEventListener('pointermove', e => {
     if (Math.hypot(dx, dy) > 3) drag.moved = true;
     if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; cv.style.cursor = 'grabbing'; }
   }
-  if (place) { place.snap = e.shiftKey ? snapTarget(x, y) : null; snapMark = place.snap; }
+  if (place) { guides = []; place.snap = e.shiftKey ? snapTarget(x, y) : null; snapMark = place.snap; if (!place.snap) { const g = guideSnap(x, y, new Set()); if (guides.length) place.snap = g; } }
   const hp = !align && !trim && !drag?.moved && $('vPlot').checked ? plotAt(x, y) : null;
   const h = align || trim ? null : roomAt(cur, x, y);
   const tip = $('tip');
@@ -691,17 +848,17 @@ cv.addEventListener('pointerup', e => {
   }
   if (drag?.move) {
     if (drag.moved) drag.orig.forEach(([p]) => p.room = roomAt(cur, p.x, p.y)?.no ?? '');
-    drag = null; snapMark = null; changed(); return;
+    drag = null; snapMark = null; guides = []; changed(); return;
   }
   if (drag && !drag.moved) {
     const [x, y] = s2w(e.offsetX, e.offsetY);
     if (align) alignClick(e.offsetX, e.offsetY);
-    else if (place) { const q = place.snap || [x, y]; const p = addPlot(place.type, q[0], q[1], place.rot); sel.clear(); changed(); }
-    else { sel.clear(); selRoom = roomAt(cur, x, y); roomsUi(); changed(); }
+    else if (place) { const q = place.snap || [x, y]; pushUndo(); addPlot(place.type, q[0], q[1], place.rot); sel.clear(); changed(); }
+    else { sel.clear(); selRoom = roomAt(cur, x, y); changed(); }
   }
   drag = null; modeUi();
 });
-cv.addEventListener('pointerleave', () => { mouse = null; hoverRoom = null; snapMark = null; $('tip').style.display = 'none'; draw(); });
+cv.addEventListener('pointerleave', () => { mouse = null; hoverRoom = null; snapMark = null; guides = []; $('tip').style.display = 'none'; draw(); });
 cv.addEventListener('wheel', e => {
   e.preventDefault();
   const f = Math.exp(-e.deltaY * 0.0015), [x, y] = [e.offsetX, e.offsetY];
@@ -711,16 +868,19 @@ addEventListener('keydown', e => {
   const tg = e.target;
   if (tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && !['checkbox', 'range'].includes(tg.type))) return;
   const ctrl = e.ctrlKey || e.metaKey;
+  if (e.key === 'Escape' && $('dlg').style.display === 'block') { closeDlg(); return; }
+  if (ctrl && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? restore(redoS, undoS) : restore(undoS, redoS); return; }
+  if (ctrl && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); restore(redoS, undoS); return; }
   if (e.key === 'Escape') { if (align) endAlign(); else if (trim) endTrim(); else if (place) { place = null; treeUi(); changed(); } else if (sel.size) { sel.clear(); changed(); } }
   if ((e.key === 'f' || e.key === 'F') && !ctrl) fit();
   if ((e.key === 'r' || e.key === 'R') && !ctrl) {
     if (place) { place.rot = (place.rot + 90) % 360; draw(); }
-    else if (sel.size) { sel.forEach(p => p.rot = (p.rot + 90) % 360); draw(); }
+    else if (sel.size) { pushUndo(); sel.forEach(p => p.rot = (p.rot + 90) % 360); draw(); }
   }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size) { e.preventDefault(); plots = plots.filter(p => !sel.has(p)); sel.clear(); changed(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size) { e.preventDefault(); pushUndo(); plots = plots.filter(p => !sel.has(p)); sel.clear(); changed(); }
   if (ctrl && (e.key === 'c' || e.key === 'C') && sel.size) { const s0 = [...sel], cx = s0.reduce((a, p) => a + p.x, 0) / s0.length, cy = s0.reduce((a, p) => a + p.y, 0) / s0.length; clip = s0.map(p => ({ type: p.type, dx: p.x - cx, dy: p.y - cy, rot: p.rot, capacity: p.capacity, system_odu: p.system_odu, note: p.note })); }
   if (ctrl && (e.key === 'v' || e.key === 'V') && clip.length && mouse) {
-    const [x, y] = s2w(...mouse); sel.clear();
+    const [x, y] = s2w(...mouse); pushUndo(); sel.clear();
     clip.forEach(c => { if (TYPES[c.type]) sel.add(addPlot(c.type, x + c.dx, y + c.dy, c.rot, { capacity: c.capacity, system_odu: c.system_odu, note: c.note })); });
     changed();
   }
