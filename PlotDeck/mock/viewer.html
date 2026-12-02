@@ -7,6 +7,7 @@
 <style>
 :root{--bg:#f3f4f6;--panel:#fff;--border:#d9dde3;--text:#1c2128;--sub:#6b7280;--accent:#1a3a6b;--accent-soft:#e3e9f3;--hover:#eef1f5;--view:#e9ecf0;--warn:#b45309;--pt:#dc2626;--pt2:#2563eb}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181d;--panel:#1d2128;--border:#323844;--text:#e6e8eb;--sub:#9aa3af;--accent:#8fb0e6;--accent-soft:#25324a;--hover:#262c36;--view:#22262d;--warn:#f59e0b}}
+:root[data-theme="dark"]{--bg:#15181d;--panel:#1d2128;--border:#323844;--text:#e6e8eb;--sub:#9aa3af;--accent:#8fb0e6;--accent-soft:#25324a;--hover:#262c36;--view:#22262d;--warn:#f59e0b}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 system-ui,"Segoe UI","Hiragino Sans","Meiryo",sans-serif}
 header{height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--border)}
@@ -14,7 +15,7 @@ header h1{font-size:15px;margin:0 8px 0 0;color:var(--accent)}
 header .tag{font-size:11px;color:var(--sub);border:1px solid var(--border);border-radius:10px;padding:0 8px}
 button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{background:var(--hover)}
-button.on,button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.on,button.primary{background:var(--accent);color:var(--panel);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 .sp{flex:1}
 main{display:grid;grid-template-columns:270px 1fr 300px;height:calc(100% - 44px - 26px)}
@@ -63,6 +64,7 @@ footer b{color:var(--text);font-weight:600}
   <button id="bPdf">PDF を開く</button>
   <input type="file" id="fPdf" accept="application/pdf" hidden>
   <button id="bFit" title="F">⤢ 全体</button>
+  <button id="bTheme" title="表示テーマの切替（自動 → ライト → ダーク）">🖥 自動</button>
 </header>
 <main>
   <aside>
@@ -75,6 +77,7 @@ footer b{color:var(--text);font-weight:600}
       <div class="layer"><input type="checkbox" id="vIfc" checked><span>IFC（ダミー）</span><input type="range" id="oIfc" min="0" max="100" value="100"><span class="v" id="oIfcV">100%</span></div>
       <div class="layer"><input type="checkbox" id="vPdf" checked><span id="pdfName">PDF</span><input type="range" id="oPdf" min="0" max="100" value="55"><span class="v" id="oPdfV">55%</span></div>
       <div class="row"><button id="bOrder">⇅ 重ね順：PDF が上</button></div>
+      <div class="row"><button id="bTrim">✂ PDF をトリミング</button><button id="bTrimClear">解除</button><button id="bDelPdf">🗑 PDF を外す</button></div>
       <div class="row">
         <label class="chk"><input type="checkbox" id="vGrid" checked>通り芯</label>
         <label class="chk"><input type="checkbox" id="vFill" checked>室の塗り</label>
@@ -179,8 +182,8 @@ const s2w = (x, y) => [(x - view.ox) / view.sc, -(y - view.oy) / view.sc];
 function fit() {
   let b = [-3000, -3000, 24600, 15000];
   if (cur.pdf && $('vPdf').checked) {
-    const { width: w, height: h } = cur.pdf.canvas;
-    for (const [u, v] of [[0, 0], [w, 0], [0, h], [w, h]]) { const [x, y] = pdf2w(cur.pdf.t, u, v); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; }
+    const c = cur.pdf.crop || [0, 0, cur.pdf.canvas.width, cur.pdf.canvas.height];
+    for (const [u, v] of [[c[0], c[1]], [c[2], c[1]], [c[0], c[3]], [c[2], c[3]]]) { const [x, y] = pdf2w(cur.pdf.t, u, v); b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; }
   }
   const W = wrap.clientWidth, H = wrap.clientHeight;
   view.sc = Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])) * 0.92;
@@ -194,7 +197,7 @@ function pdf2w(t, u, v) { const m = pdfMat(t); return [m.x + m.c * u + m.s * v, 
 function w2pdf(t, x, y) { const r = t.r * Math.PI / 180, dx = x - t.x, dy = y - t.y; return [(Math.cos(r) * dx + Math.sin(r) * dy) / t.s, -(-Math.sin(r) * dx + Math.cos(r) * dy) / t.s]; }
 
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const dark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
 const HUES = [210, 150, 35, 280, 0, 180, 95];
 
 function drawIfc(alpha) {
@@ -234,7 +237,17 @@ function drawPdf(alpha) {
   ctx.setTransform(dpr * k * m.c, -dpr * k * m.s, dpr * k * m.s, dpr * k * m.c, dpr * (k * m.x + view.ox), dpr * (-k * m.y + view.oy));
   ctx.imageSmoothingQuality = 'high';
   if (dark()) ctx.filter = 'invert(0.88) hue-rotate(180deg)';
-  ctx.drawImage(p.canvas, 0, 0);
+  const c = trim ? null : p.crop;
+  if (c) ctx.drawImage(p.canvas, c[0], c[1], c[2] - c[0], c[3] - c[1], c[0], c[1], c[2] - c[0], c[3] - c[1]);
+  else ctx.drawImage(p.canvas, 0, 0);
+  if (trim) {
+    ctx.filter = 'none'; ctx.globalAlpha = 1;
+    const r = trim.rect || p.crop, lw = 2 / (k * p.t.s);
+    if (r) {
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.rect(0, 0, p.canvas.width, p.canvas.height); ctx.rect(r[0], r[1], r[2] - r[0], r[3] - r[1]); ctx.fill('evenodd');
+      ctx.strokeStyle = css('--pt2'); ctx.lineWidth = lw; ctx.setLineDash([8 * lw, 4 * lw]); ctx.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    }
+  }
   ctx.restore();
 }
 function draw() {
@@ -242,7 +255,8 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   let aI = $('vIfc').checked ? $('oIfc').value / 100 : 0, aP = $('vPdf').checked ? $('oPdf').value / 100 : 0;
   if (align) { if (align.step % 2 === 0) { aI = 1; aP = Math.min(aP, .25); } else { aP = 1; aI = .2; } }
-  const ifcFirst = align ? align.step % 2 === 1 : pdfOnTop;
+  if (trim) { aP = 1; aI = .15; }
+  const ifcFirst = align ? align.step % 2 === 1 : trim ? true : pdfOnTop;
   if (ifcFirst) { if (aI) drawIfc(aI); if (aP) { drawPdf(aP); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } }
   else { if (aP) { drawPdf(aP); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } if (aI) drawIfc(aI); }
   drawAlignMarks();
@@ -312,6 +326,25 @@ function drawOverlay() {
   if (sp) { octx.fillStyle = octx.strokeStyle; octx.font = '600 11px sans-serif'; octx.fillText('スナップ', cx - 22, cy + R - 10); octx.beginPath(); octx.rect(mx - 6, my - 6, 12, 12); octx.stroke(); }
 }
 
+// トリミング・削除
+let trim = null;
+function startTrim() {
+  if (!cur.pdf) { alert('この階には PDF が割り当てられていません'); return; }
+  if (align) endAlign();
+  trim = { rect: null, start: null }; $('bTrim').textContent = '中止（Esc）'; $('bTrim').classList.add('on');
+  $('guide').style.display = 'block'; $('guide').textContent = '✂ 残す範囲をドラッグ（図面枠の内側など）'; cv.style.cursor = 'crosshair'; draw();
+}
+function endTrim() { trim = null; $('bTrim').textContent = '✂ PDF をトリミング'; $('bTrim').classList.remove('on'); $('guide').style.display = 'none'; cv.style.cursor = 'default'; draw(); }
+function trimPt(sx, sy) { const p = cur.pdf, [u, v] = w2pdf(p.t, ...s2w(sx, sy)); return [Math.max(0, Math.min(p.canvas.width, u)), Math.max(0, Math.min(p.canvas.height, v))]; }
+$('bTrim').onclick = () => trim ? endTrim() : startTrim();
+$('bTrimClear').onclick = () => { if (cur.pdf) { cur.pdf.crop = null; if (trim) endTrim(); else draw(); } };
+$('bDelPdf').onclick = () => {
+  if (!cur.pdf) return;
+  if (!confirm(`${cur.name} の PDF「${cur.pdf.name}」を外しますか？（位置合わせ・トリミングも消えます）`)) return;
+  if (align) endAlign(); if (trim) endTrim();
+  cur.pdf = null; floorsUi(); syncAdj();
+};
+
 // 微調整
 function syncAdj() {
   const t = cur.pdf?.t;
@@ -348,12 +381,13 @@ function floorsUi() {
   FLOORS.forEach(f => {
     const b = document.createElement('button'); if (f === cur) b.className = 'on';
     b.innerHTML = `<span>${f.name}　<small>FL+${f.fl}</small></span><small>${f.pdf ? '📄 PDF' : '<span class="warn">PDF 未割当</span>'}</small>`;
-    b.onclick = () => { if (align) endAlign(); cur = f; selRoom = null; floorsUi(); roomsUi(); syncAdj(); };
+    b.onclick = () => { if (align) endAlign(); if (trim) endTrim(); cur = f; selRoom = null; floorsUi(); roomsUi(); syncAdj(); };
     $('floors').appendChild(b);
   });
   $('sFloor').textContent = cur.name;
   $('pdfName').textContent = cur.pdf ? cur.pdf.name : 'PDF（未割当）';
   $('pdfName').title = $('pdfName').textContent;
+  for (const id of ['bTrim', 'bTrimClear', 'bDelPdf', 'bAlign', 'bReset']) $(id).disabled = !cur.pdf;
 }
 
 // PDF 読込（pdf.js）
@@ -386,23 +420,29 @@ wrap.addEventListener('drop', e => { e.preventDefault(); $('drop').style.display
 
 // 操作
 let drag = null;
-cv.addEventListener('pointerdown', e => { drag = { x: e.offsetX, y: e.offsetY, ox: view.ox, oy: view.oy, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', e => { if (trim && e.button === 0) { trim.start = trimPt(e.offsetX, e.offsetY); trim.rect = null; cv.setPointerCapture(e.pointerId); return; } drag = { x: e.offsetX, y: e.offsetY, ox: view.ox, oy: view.oy, moved: false }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => {
   mouse = [e.offsetX, e.offsetY];
   const [x, y] = s2w(...mouse); $('sX').textContent = Math.round(x).toLocaleString(); $('sY').textContent = Math.round(y).toLocaleString();
+  if (trim?.start) { const q = trimPt(...mouse), a = trim.start; trim.rect = [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[0], q[0]), Math.max(a[1], q[1])]; draw(); return; }
   if (drag) {
     const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
     if (Math.hypot(dx, dy) > 3) drag.moved = true;
     if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; cv.style.cursor = 'grabbing'; }
   }
-  const h = align ? null : cur.rooms.find(r => inPoly(x, y, r.poly)) || null;
+  const h = align || trim ? null : cur.rooms.find(r => inPoly(x, y, r.poly)) || null;
   const tip = $('tip');
   if (h && !drag?.moved) { tip.style.display = 'block'; tip.style.left = e.offsetX + 14 + 'px'; tip.style.top = e.offsetY + 14 + 'px'; tip.innerHTML = `<b>${h.no} ${h.name}</b><br>${area(h.poly).toFixed(1)}㎡　CH ${h.ch ?? '—'}`; }
   else tip.style.display = 'none';
-  hoverRoom = h; cv.style.cursor = align ? 'crosshair' : drag?.moved ? 'grabbing' : 'default';
+  hoverRoom = h; cv.style.cursor = align || trim ? 'crosshair' : drag?.moved ? 'grabbing' : 'default';
   draw();
 });
 cv.addEventListener('pointerup', e => {
+  if (trim?.start) {
+    const r = trim.rect; trim.start = null;
+    if (r && (r[2] - r[0]) * cur.pdf.t.s > 1000 && (r[3] - r[1]) * cur.pdf.t.s > 1000) { cur.pdf.crop = r; endTrim(); fit(); } else { trim.rect = null; draw(); }
+    return;
+  }
   if (drag && !drag.moved) {
     if (align) alignClick(e.offsetX, e.offsetY);
     else { const [x, y] = s2w(e.offsetX, e.offsetY); selRoom = cur.rooms.find(r => inPoly(x, y, r.poly)) || null; roomsUi(); draw(); }
@@ -418,6 +458,7 @@ cv.addEventListener('wheel', e => {
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
   if (e.key === 'Escape' && align) endAlign();
+  if (e.key === 'Escape' && trim) endTrim();
   if (e.key === 'f' || e.key === 'F') fit();
   if ($('nudge').checked && cur.pdf && e.key.startsWith('Arrow')) {
     e.preventDefault(); const d = e.shiftKey ? 100 : 10;
@@ -433,6 +474,15 @@ $('bOrder').onclick = () => { pdfOnTop = !pdfOnTop; $('bOrder').textContent = `�
 for (const id of ['vIfc', 'vPdf', 'vGrid', 'vFill', 'vLabel']) $(id).onchange = draw;
 for (const id of ['oIfc', 'oPdf']) $(id).oninput = () => { $(id + 'V').textContent = $(id).value + '%'; draw(); };
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+const THEMES = [['', '🖥 自動'], ['light', '☀ ライト'], ['dark', '🌙 ダーク']];
+function setTheme(t) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  $('bTheme').textContent = THEMES.find(x => x[0] === t)[1];
+  try { localStorage.setItem('plotdeck-theme', t); } catch (e) {}
+  draw();
+}
+$('bTheme').onclick = () => { const t = document.documentElement.dataset.theme || ''; setTheme(THEMES[(THEMES.findIndex(x => x[0] === t) + 1) % 3][0]); };
+try { const t = localStorage.getItem('plotdeck-theme'); if (t) setTheme(t); } catch (e) {}
 addEventListener('resize', resize);
 
 floorsUi(); roomsUi(); syncAdj(); resize(); fit();
