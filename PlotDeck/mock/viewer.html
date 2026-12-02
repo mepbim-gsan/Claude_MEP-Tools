@@ -18,7 +18,7 @@ button:hover{background:var(--hover)}
 button.on,button.primary{background:var(--accent);color:var(--panel);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 .sp{flex:1}
-main{display:grid;grid-template-columns:270px 1fr 300px;height:calc(100% - 44px - 26px)}
+main{display:grid;grid-template-columns:270px 1fr 380px;height:calc(100% - 44px - 26px)}
 aside{background:var(--panel);overflow:auto;border-right:1px solid var(--border)}
 aside.r{border-right:0;border-left:1px solid var(--border)}
 section{padding:10px 12px;border-bottom:1px solid var(--border)}
@@ -54,11 +54,26 @@ tbody tr.sel{background:var(--accent-soft)}
 footer{height:26px;display:flex;gap:18px;align-items:center;padding:0 12px;background:var(--panel);border-top:1px solid var(--border);font-size:12px;color:var(--sub)}
 footer b{color:var(--text);font-weight:600}
 #tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.tabs{display:flex;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1;border:0;border-radius:0;padding:8px;background:var(--panel);color:var(--sub);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);background:var(--panel)}
+.tree .disc{font-weight:700;margin:4px 0}
+.tree .cat{font-size:12px;color:var(--sub);margin:8px 0 4px}
+.tree button{display:flex;width:100%;gap:8px;align-items:center;margin-bottom:4px;text-align:left}
+.tree button canvas{width:30px;height:30px;flex:none}
+.tree button.on canvas{background:var(--panel);border-radius:4px}
+.tree small{display:block;opacity:.75;font-size:11px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;margin-bottom:8px}
+.filters select,td input{font:inherit;font-size:12px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--panel);color:var(--text);width:100%}
+td input{width:64px}
+td input.w{width:90px}
+.kbd{font-size:11px;color:var(--sub);line-height:1.8}
+.kbd b{display:inline-block;min-width:16px;padding:0 4px;border:1px solid var(--border);border-radius:3px;text-align:center;color:var(--text);font-weight:600}
 </style>
 </head>
 <body>
 <header>
-  <h1>PlotDeck</h1><span class="tag">モック：Step 1〜3 下図ビューア</span>
+  <h1>PlotDeck</h1><span class="tag">モック：Step 1〜5 下図ビューア＋機器プロット</span>
   <span class="sp"></span>
   <button id="bIfc" disabled title="モックではダミーの IFC を表示しています">IFC を開く</button>
   <button id="bPdf">PDF を開く</button>
@@ -72,6 +87,8 @@ footer b{color:var(--text);font-weight:600}
       <h2>フロア</h2>
       <div class="floors" id="floors"></div>
     </section>
+    <div class="tabs" id="ltabs"><button class="on" data-t="0">下図</button><button data-t="1">機器</button></div>
+    <div id="lt0">
     <section>
       <h2>下図レイヤー</h2>
       <div class="layer"><input type="checkbox" id="vIfc" checked><span>IFC（ダミー）</span><input type="range" id="oIfc" min="0" max="100" value="100"><span class="v" id="oIfcV">100%</span></div>
@@ -106,6 +123,30 @@ footer b{color:var(--text);font-weight:600}
       <div class="row" style="margin-top:6px"><label class="chk"><input type="checkbox" id="nudge">矢印キーで PDF を移動（10mm / Shift 100mm）</label></div>
       <div class="note">推定縮尺：<b id="estScale">—</b></div>
     </section>
+    </div>
+    <div id="lt1" hidden>
+    <section>
+      <h2>機器マスター</h2>
+      <div class="row"><button id="bMasterLoad">JSON 読込</button><button id="bMasterSave">JSON 書出し</button><input type="file" id="fMaster" accept=".json,application/json" hidden></div>
+      <div class="tree" id="tree"></div>
+    </section>
+    <section>
+      <h2>表示</h2>
+      <div class="row"><label class="chk"><input type="checkbox" id="vNo" checked>機器番号</label><label class="chk"><input type="checkbox" id="vPlot" checked>機器</label></div>
+    </section>
+    <section>
+      <h2>操作</h2>
+      <div class="kbd">
+        タイプを選んでクリック：配置<br>
+        <b>R</b> 90° 回転（配置中・選択中）<br>
+        <b>Shift</b> 押しながら：室中心・通り芯交点・室の角にスナップ<br>
+        クリック：選択　<b>Ctrl</b>+クリック：追加選択<br>
+        ドラッグ：移動（選択中の機器）<br>
+        <b>Ctrl</b>+<b>C</b> / <b>V</b>：コピー / カーソル位置に貼付け<br>
+        <b>Delete</b>：削除　<b>Esc</b>：配置終了・選択解除
+      </div>
+    </section>
+    </div>
   </aside>
   <div id="wrap">
     <canvas id="cv"></canvas><canvas id="ov"></canvas>
@@ -114,11 +155,25 @@ footer b{color:var(--text);font-weight:600}
     <div id="tip"></div>
   </div>
   <aside class="r">
+    <div class="tabs" id="rtabs"><button class="on" data-t="0">室</button><button data-t="1" id="rtabEq">機器一覧</button></div>
+    <div id="rt0">
     <section>
       <h2 id="roomTitle">室一覧</h2>
       <table><thead><tr><th>室番号</th><th>室名</th><th class="n">面積㎡</th><th class="n">CH</th></tr></thead><tbody id="rooms"></tbody></table>
       <div class="note" style="margin-top:6px">行クリックで図面上の室へ移動。CH はダミー値（IFC の天井高 Pset から取得する想定）。</div>
     </section>
+    </div>
+    <div id="rt1" hidden>
+    <section>
+      <div class="filters">
+        <select id="fDisc"></select><select id="fCat"></select>
+        <select id="fFloor"><option value="cur">現在の階</option><option value="">全階</option></select><select id="fRoom"></select>
+      </div>
+      <h2 id="eqTitle">機器一覧</h2>
+      <div style="overflow:auto"><table><thead id="eqHead"></thead><tbody id="eqBody"></tbody></table></div>
+      <div class="note" style="margin-top:6px">行クリックで図面上の機器を選択。能力・系統_室外機・備考はここで直接編集。</div>
+    </section>
+    </div>
   </aside>
 </main>
 <footer>
@@ -127,7 +182,7 @@ footer b{color:var(--text);font-weight:600}
   <span>Y <b id="sY">—</b></span>
   <span>表示 <b id="sZoom">—</b></span>
   <span class="sp"></span>
-  <span>ドラッグ：移動　ホイール：拡大縮小　F：全体</span>
+  <span id="hint">ドラッグ：移動　ホイール：拡大縮小　F：全体</span>
 </footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -221,11 +276,11 @@ function drawIfc(alpha) {
     ctx.strokeStyle = line; ctx.lineWidth = r === selRoom ? 3 : 2; ctx.stroke();
   });
   if ($('vLabel').checked) {
-    ctx.fillStyle = line; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = line; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     cur.rooms.forEach(r => {
-      const [cx, cy] = centroid(r.poly), [a, b] = w2s(cx, cy);
-      ctx.font = '600 12px sans-serif'; ctx.fillText(r.name, a, b - 8);
-      ctx.font = '11px sans-serif'; ctx.fillText(`${r.no}${r.ch ? '　CH' + r.ch : ''}`, a, b + 8);
+      const [a, b] = w2s(Math.min(...r.poly.map(p => p[0])), Math.max(...r.poly.map(p => p[1])));
+      ctx.font = '600 12px sans-serif'; ctx.fillText(r.name, a + 6, b + 5);
+      ctx.font = '11px sans-serif'; ctx.fillText(`${r.no}${r.ch ? '　CH' + r.ch : ''}`, a + 6, b + 21);
     });
   }
   ctx.restore();
@@ -259,6 +314,7 @@ function draw() {
   const ifcFirst = align ? align.step % 2 === 1 : trim ? true : pdfOnTop;
   if (ifcFirst) { if (aI) drawIfc(aI); if (aP) { drawPdf(aP); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } }
   else { if (aP) { drawPdf(aP); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); } if (aI) drawIfc(aI); }
+  if ($('vPlot').checked && !align && !trim) drawPlots();
   drawAlignMarks();
   drawOverlay();
   $('sZoom').textContent = `${(view.sc * 1000).toFixed(1)} px/m`;
@@ -381,7 +437,7 @@ function floorsUi() {
   FLOORS.forEach(f => {
     const b = document.createElement('button'); if (f === cur) b.className = 'on';
     b.innerHTML = `<span>${f.name}　<small>FL+${f.fl}</small></span><small>${f.pdf ? '📄 PDF' : '<span class="warn">PDF 未割当</span>'}</small>`;
-    b.onclick = () => { if (align) endAlign(); if (trim) endTrim(); cur = f; selRoom = null; floorsUi(); roomsUi(); syncAdj(); };
+    b.onclick = () => { if (align) endAlign(); if (trim) endTrim(); cur = f; selRoom = null; sel.clear(); floorsUi(); roomsUi(); syncAdj(); filtersUi(); changed(); };
     $('floors').appendChild(b);
   });
   $('sFloor').textContent = cur.name;
@@ -418,23 +474,213 @@ wrap.addEventListener('dragover', e => { e.preventDefault(); $('drop').style.dis
 wrap.addEventListener('dragleave', () => $('drop').style.display = 'none');
 wrap.addEventListener('drop', e => { e.preventDefault(); $('drop').style.display = 'none'; const f = e.dataTransfer.files[0]; if (f && /pdf$/i.test(f.name)) openPdf(f); });
 
+// 機器マスター
+const DEFAULT_MASTER = {
+  version: 1, numbering: '{prefix}-{floor}{seq:02}',
+  disciplines: [
+    { id: 'HVAC', name: '空調', color: '#2563eb', categories: [
+      { id: 'IDU', name: '室内機', prefix: 'AC', types: [
+        { id: 'IDU-1W', name: '天井カセット 1方向', mount: 'ceiling', w: 1100, d: 450, symbol: 'cassette', ways: 1 },
+        { id: 'IDU-2W', name: '天井カセット 2方向', mount: 'ceiling', w: 1100, d: 600, symbol: 'cassette', ways: 2 },
+        { id: 'IDU-4W', name: '天井カセット 4方向', mount: 'ceiling', w: 840, d: 840, symbol: 'cassette', ways: 4 } ] },
+      { id: 'ODU', name: '室外機', prefix: 'ACO', types: [
+        { id: 'ODU', name: '室外機', mount: 'floor', w: 930, d: 765, symbol: 'outdoor' } ] } ] } ],
+  fields: [{ key: 'capacity', name: '能力(kW)', type: 'number' }, { key: 'system_odu', name: '系統_室外機', type: 'text' }, { key: 'note', name: '備考', type: 'text' }]
+};
+let MASTER, TYPES = {};
+function setMaster(m) {
+  if (!Array.isArray(m?.disciplines)) throw new Error('disciplines がありません');
+  MASTER = m; TYPES = {};
+  m.disciplines.forEach(d => d.categories.forEach(c => c.types.forEach(t => TYPES[t.id] = { t, c, d })));
+  if (place && !TYPES[place.type]) place = null;
+  treeUi(); filtersUi(); eqUi(); draw();
+}
+function treeUi() {
+  const el = $('tree'); el.innerHTML = '';
+  MASTER.disciplines.forEach(d => {
+    el.insertAdjacentHTML('beforeend', `<div class="disc" style="color:${d.color}">■ ${d.name}</div>`);
+    d.categories.forEach(c => {
+      el.insertAdjacentHTML('beforeend', `<div class="cat">${c.name}（${c.prefix}）</div>`);
+      c.types.forEach(t => {
+        const b = document.createElement('button'); if (place?.type === t.id) b.className = 'on';
+        const ic = document.createElement('canvas'); ic.width = ic.height = 60;
+        const g = ic.getContext('2d'), k = 50 / Math.max(t.w, t.d); drawSym(g, TYPES[t.id], 30, 30, 0, k, {});
+        b.appendChild(ic); b.insertAdjacentHTML('beforeend', `<span>${t.name}<small>${t.w}×${t.d}　${{ ceiling: '天井', floor: '床置', wall: '壁付' }[t.mount] || t.mount}</small></span>`);
+        b.onclick = () => { place = place?.type === t.id ? null : { type: t.id, rot: 0 }; sel.clear(); treeUi(); modeUi(); draw(); };
+        el.appendChild(b);
+      });
+    });
+  });
+}
+$('bMasterLoad').onclick = () => $('fMaster').click();
+$('fMaster').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { setMaster(JSON.parse(await f.text())); } catch (err) { alert('マスターを読み込めませんでした\n' + err.message); } };
+$('bMasterSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(MASTER, null, 2)], { type: 'application/json' })); a.download = 'plotdeck_master.json'; a.click(); };
+
+// シンボル（g: 描画先、x,y: 画面座標、rot: 度（反時計回り）、k: px/mm）
+function drawSym(g, T, x, y, rot, k, o) {
+  const { t, d } = T, w = t.w * k, h = t.d * k, col = o.sel ? css('--pt2') : d.color;
+  g.save(); g.translate(x, y); g.rotate(-rot * Math.PI / 180); g.globalAlpha = o.ghost ? .55 : 1;
+  g.lineWidth = o.sel ? 2.5 : 1.5; g.strokeStyle = col; g.fillStyle = dark() ? 'rgba(29,33,40,.85)' : 'rgba(255,255,255,.85)';
+  g.fillRect(-w / 2, -h / 2, w, h); g.strokeRect(-w / 2, -h / 2, w, h);
+  const arrow = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(3, Math.min(w, h) * .18); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.moveTo(x2 - hl * Math.cos(a - .5), y2 - hl * Math.sin(a - .5)); g.lineTo(x2, y2); g.lineTo(x2 - hl * Math.cos(a + .5), y2 - hl * Math.sin(a + .5)); g.stroke(); };
+  if (t.symbol === 'cassette') {
+    const i = Math.min(w, h) * .18; g.strokeRect(-w / 2 + i, -h / 2 + i, w - 2 * i, h - 2 * i);
+    const L = Math.min(w, h) * .45;
+    if (t.ways >= 1) arrow(0, -h / 2, 0, -h / 2 - L);
+    if (t.ways >= 2) arrow(0, h / 2, 0, h / 2 + L);
+    if (t.ways >= 4) { arrow(-w / 2, 0, -w / 2 - L, 0); arrow(w / 2, 0, w / 2 + L, 0); }
+  } else if (t.symbol === 'outdoor') {
+    const r = Math.min(w, h) * .36; g.beginPath(); g.arc(-w * .12, 0, r, 0, 7); g.moveTo(-w * .12 - r, 0); g.lineTo(-w * .12 + r, 0); g.moveTo(-w * .12, -r); g.lineTo(-w * .12, r); g.stroke();
+    arrow(0, -h / 2, 0, -h / 2 - h * .5);
+  } else { g.beginPath(); g.moveTo(-w / 2, -h / 2); g.lineTo(w / 2, h / 2); g.moveTo(w / 2, -h / 2); g.lineTo(-w / 2, h / 2); g.stroke(); }
+  g.restore();
+}
+
+// プロット
+let plots = [], sel = new Set(), place = null, clip = [], pid = 1, snapMark = null;
+const floorCode = f => f.name.replace(/F$/, '');
+function makeNo(T, f) {
+  const key = T.c.prefix + '|' + f.name;
+  const seq = Math.max(0, ...plots.filter(p => p.seqKey === key).map(p => p.seq)) + 1;
+  const no = (MASTER.numbering || '{prefix}-{floor}{seq:02}').replace('{prefix}', T.c.prefix).replace('{floor}', floorCode(f)).replace(/\{seq(?::(\d+))?\}/, (_, n) => String(seq).padStart(+n || 1, '0'));
+  return { no, seq, seqKey: key };
+}
+const roomAt = (f, x, y) => f.rooms.find(r => inPoly(x, y, r.poly)) || null;
+function addPlot(type, x, y, rot, attrs = {}) {
+  const T = TYPES[type], p = { id: pid++, type, floor: cur.name, x, y, rot, capacity: '', system_odu: '', note: '', ...attrs, ...makeNo(T, cur) };
+  p.room = roomAt(cur, x, y)?.no ?? ''; plots.push(p); return p;
+}
+function plotAt(x, y) {
+  for (let i = plots.length - 1; i >= 0; i--) {
+    const p = plots[i]; if (p.floor !== cur.name || !TYPES[p.type]) continue;
+    const t = TYPES[p.type].t, r = p.rot * Math.PI / 180, dx = x - p.x, dy = y - p.y, tol = 6 / view.sc;
+    const lx = dx * Math.cos(r) + dy * Math.sin(r), ly = -dx * Math.sin(r) + dy * Math.cos(r);
+    if (Math.abs(lx) <= t.w / 2 + tol && Math.abs(ly) <= t.d / 2 + tol) return p;
+  }
+  return null;
+}
+function snapTarget(x, y) {
+  const c = [...cur.rooms.map(r => centroid(r.poly)), ...snapPts()];
+  let best = null, bd = 20 / view.sc;
+  for (const q of c) { const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = q; } }
+  return best;
+}
+function drawPlots() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const showNo = $('vNo').checked;
+  plots.filter(p => p.floor === cur.name && TYPES[p.type]).forEach(p => {
+    const T = TYPES[p.type], [sx, sy] = w2s(p.x, p.y);
+    drawSym(ctx, T, sx, sy, p.rot, view.sc, { sel: sel.has(p) });
+    if (showNo) {
+      const off = Math.max(T.t.w, T.t.d) / 2 * view.sc + 10;
+      ctx.font = '600 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = css('--view'); ctx.strokeText(p.no, sx, sy + off); ctx.fillStyle = sel.has(p) ? css('--pt2') : T.d.color; ctx.fillText(p.no, sx, sy + off);
+    }
+  });
+  if (place && mouse && TYPES[place.type]) {
+    let [x, y] = s2w(...mouse); if (place.snap) [x, y] = place.snap;
+    drawSym(ctx, TYPES[place.type], ...w2s(x, y), place.rot, view.sc, { ghost: true });
+  }
+  if (snapMark) { const [a, b] = w2s(...snapMark); ctx.strokeStyle = css('--pt'); ctx.lineWidth = 1.5; ctx.strokeRect(a - 6, b - 6, 12, 12); }
+}
+function modeUi() {
+  $('hint').textContent = place ? `配置中：${TYPES[place.type].t.name}　クリック：配置　R：90°回転　Shift：スナップ　Esc：終了` : sel.size ? `${sel.size} 台選択中　ドラッグ：移動　R：回転　Ctrl+C/V：コピー　Delete：削除` : 'ドラッグ：移動　ホイール：拡大縮小　F：全体';
+  cv.style.cursor = place || align || trim ? 'crosshair' : 'default';
+}
+function changed() { eqUi(); modeUi(); draw(); }
+
+// 機器一覧
+function filtersUi() {
+  const d = $('fDisc').value, c = $('fCat').value, r = $('fRoom').value;
+  $('fDisc').innerHTML = '<option value="">分野：すべて</option>' + MASTER.disciplines.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+  $('fDisc').value = d;
+  const cats = MASTER.disciplines.filter(x => !$('fDisc').value || x.id === $('fDisc').value).flatMap(x => x.categories);
+  $('fCat').innerHTML = '<option value="">種別：すべて</option>' + cats.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+  $('fCat').value = cats.some(x => x.id === c) ? c : '';
+  $('fRoom').innerHTML = '<option value="">室：すべて</option><option value="-">（室外）</option>' + cur.rooms.map(x => `<option value="${x.no}">${x.no} ${x.name}</option>`).join('');
+  $('fRoom').value = [...$('fRoom').options].some(o => o.value === r) ? r : '';
+}
+const roomName = p => { const f = FLOORS.find(f => f.name === p.floor), r = f?.rooms.find(r => r.no === p.room); return r ? `${r.no} ${r.name}` : '（室外）'; };
+function eqUi() {
+  const fd = $('fDisc').value, fc = $('fCat').value, ff = $('fFloor').value, fr = $('fRoom').value;
+  const list = plots.filter(p => { const T = TYPES[p.type]; return T && (!fd || T.d.id === fd) && (!fc || T.c.id === fc) && (ff !== 'cur' || p.floor === cur.name) && (ff !== 'cur' || !fr || (fr === '-' ? !p.room : p.room === fr)); })
+    .sort((a, b) => a.no.localeCompare(b.no, 'ja', { numeric: true }));
+  $('eqTitle').textContent = `機器一覧（${list.length}台）`;
+  $('rtabEq').textContent = `機器一覧（${plots.length}）`;
+  $('eqHead').innerHTML = '<tr><th>番号</th><th>タイプ</th>' + (ff === 'cur' ? '' : '<th>階</th>') + '<th>室</th>' + MASTER.fields.map(f => `<th>${f.name}</th>`).join('') + '</tr>';
+  const tb = $('eqBody'); tb.innerHTML = '';
+  list.forEach(p => {
+    const T = TYPES[p.type], tr = document.createElement('tr'); if (sel.has(p)) tr.className = 'sel';
+    tr.innerHTML = `<td style="color:${T.d.color};font-weight:600">${p.no}</td><td>${T.t.name}</td>` + (ff === 'cur' ? '' : `<td>${p.floor}</td>`) + `<td>${roomName(p)}</td>`;
+    MASTER.fields.forEach(f => {
+      const td = document.createElement('td'), inp = document.createElement('input');
+      inp.type = f.type === 'number' ? 'number' : 'text'; inp.value = p[f.key] ?? ''; if (f.type !== 'number') inp.className = 'w';
+      inp.onclick = e => e.stopPropagation(); inp.onchange = () => { p[f.key] = inp.value; };
+      td.appendChild(inp); tr.appendChild(td);
+    });
+    tr.onclick = e => {
+      if (p.floor !== cur.name) { cur = FLOORS.find(f => f.name === p.floor); selRoom = null; floorsUi(); roomsUi(); syncAdj(); filtersUi(); }
+      if (e.ctrlKey || e.metaKey) sel.has(p) ? sel.delete(p) : sel.add(p); else { sel.clear(); sel.add(p); }
+      const [sx, sy] = w2s(p.x, p.y), W = wrap.clientWidth, H = wrap.clientHeight;
+      if (sx < 40 || sy < 40 || sx > W - 40 || sy > H - 40) { view.ox += W / 2 - sx; view.oy += H / 2 - sy; }
+      changed();
+    };
+    tb.appendChild(tr);
+  });
+}
+for (const id of ['fDisc', 'fCat', 'fFloor', 'fRoom']) $(id).onchange = () => { if (id === 'fDisc') filtersUi(); eqUi(); };
+for (const [tabs, pre] of [['ltabs', 'lt'], ['rtabs', 'rt']]) $(tabs).onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$(tabs).children].forEach(x => x.classList.toggle('on', x === b));
+  [0, 1].forEach(i => $(pre + i).hidden = String(i) !== b.dataset.t);
+};
+
 // 操作
 let drag = null;
-cv.addEventListener('pointerdown', e => { if (trim && e.button === 0) { trim.start = trimPt(e.offsetX, e.offsetY); trim.rect = null; cv.setPointerCapture(e.pointerId); return; } drag = { x: e.offsetX, y: e.offsetY, ox: view.ox, oy: view.oy, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  cv.setPointerCapture(e.pointerId);
+  if (trim) { trim.start = trimPt(e.offsetX, e.offsetY); trim.rect = null; return; }
+  const [x, y] = s2w(e.offsetX, e.offsetY);
+  const hit = !align && !place && $('vPlot').checked ? plotAt(x, y) : null;
+  if (hit) {
+    if (e.ctrlKey || e.metaKey) { sel.has(hit) ? sel.delete(hit) : sel.add(hit); changed(); return; }
+    if (!sel.has(hit)) { sel.clear(); sel.add(hit); changed(); }
+    drag = { move: true, x: e.offsetX, y: e.offsetY, wx: x, wy: y, hit, orig: [...sel].map(p => [p, p.x, p.y]), moved: false };
+    return;
+  }
+  drag = { x: e.offsetX, y: e.offsetY, ox: view.ox, oy: view.oy, moved: false };
+});
 cv.addEventListener('pointermove', e => {
   mouse = [e.offsetX, e.offsetY];
   const [x, y] = s2w(...mouse); $('sX').textContent = Math.round(x).toLocaleString(); $('sY').textContent = Math.round(y).toLocaleString();
   if (trim?.start) { const q = trimPt(...mouse), a = trim.start; trim.rect = [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.max(a[0], q[0]), Math.max(a[1], q[1])]; draw(); return; }
+  snapMark = null;
+  if (drag?.move) {
+    if (Math.hypot(e.offsetX - drag.x, e.offsetY - drag.y) > 3) drag.moved = true;
+    if (drag.moved) {
+      const o = drag.orig.find(q => q[0] === drag.hit);
+      let dx = x - drag.wx, dy = y - drag.wy;
+      if (e.shiftKey) { const t = snapTarget(o[1] + dx, o[2] + dy); if (t) { dx = t[0] - o[1]; dy = t[1] - o[2]; snapMark = t; } }
+      drag.orig.forEach(([p, ox, oy]) => { p.x = ox + dx; p.y = oy + dy; });
+    }
+    $('tip').style.display = 'none'; draw(); return;
+  }
   if (drag) {
     const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
     if (Math.hypot(dx, dy) > 3) drag.moved = true;
     if (drag.moved) { view.ox = drag.ox + dx; view.oy = drag.oy + dy; cv.style.cursor = 'grabbing'; }
   }
-  const h = align || trim ? null : cur.rooms.find(r => inPoly(x, y, r.poly)) || null;
+  if (place) { place.snap = e.shiftKey ? snapTarget(x, y) : null; snapMark = place.snap; }
+  const hp = !align && !trim && !drag?.moved && $('vPlot').checked ? plotAt(x, y) : null;
+  const h = align || trim ? null : roomAt(cur, x, y);
   const tip = $('tip');
-  if (h && !drag?.moved) { tip.style.display = 'block'; tip.style.left = e.offsetX + 14 + 'px'; tip.style.top = e.offsetY + 14 + 'px'; tip.innerHTML = `<b>${h.no} ${h.name}</b><br>${area(h.poly).toFixed(1)}㎡　CH ${h.ch ?? '—'}`; }
-  else tip.style.display = 'none';
-  hoverRoom = h; cv.style.cursor = align || trim ? 'crosshair' : drag?.moved ? 'grabbing' : 'default';
+  if ((hp || h) && !drag?.moved && !place) {
+    tip.style.display = 'block'; tip.style.left = e.offsetX + 14 + 'px'; tip.style.top = e.offsetY + 14 + 'px';
+    tip.innerHTML = hp ? `<b>${hp.no}</b>　${TYPES[hp.type].t.name}<br>${roomName(hp)}${hp.capacity ? '　' + hp.capacity + 'kW' : ''}${hp.system_odu ? '　系統 ' + hp.system_odu : ''}` : `<b>${h.no} ${h.name}</b><br>${area(h.poly).toFixed(1)}㎡　CH ${h.ch ?? '—'}`;
+  } else tip.style.display = 'none';
+  hoverRoom = h;
+  if (!drag?.moved) cv.style.cursor = place || align || trim ? 'crosshair' : hp ? 'move' : 'default';
   draw();
 });
 cv.addEventListener('pointerup', e => {
@@ -443,23 +689,41 @@ cv.addEventListener('pointerup', e => {
     if (r && (r[2] - r[0]) * cur.pdf.t.s > 1000 && (r[3] - r[1]) * cur.pdf.t.s > 1000) { cur.pdf.crop = r; endTrim(); fit(); } else { trim.rect = null; draw(); }
     return;
   }
-  if (drag && !drag.moved) {
-    if (align) alignClick(e.offsetX, e.offsetY);
-    else { const [x, y] = s2w(e.offsetX, e.offsetY); selRoom = cur.rooms.find(r => inPoly(x, y, r.poly)) || null; roomsUi(); draw(); }
+  if (drag?.move) {
+    if (drag.moved) drag.orig.forEach(([p]) => p.room = roomAt(cur, p.x, p.y)?.no ?? '');
+    drag = null; snapMark = null; changed(); return;
   }
-  drag = null; cv.style.cursor = align ? 'crosshair' : 'default';
+  if (drag && !drag.moved) {
+    const [x, y] = s2w(e.offsetX, e.offsetY);
+    if (align) alignClick(e.offsetX, e.offsetY);
+    else if (place) { const q = place.snap || [x, y]; const p = addPlot(place.type, q[0], q[1], place.rot); sel.clear(); changed(); }
+    else { sel.clear(); selRoom = roomAt(cur, x, y); roomsUi(); changed(); }
+  }
+  drag = null; modeUi();
 });
-cv.addEventListener('pointerleave', () => { mouse = null; hoverRoom = null; $('tip').style.display = 'none'; draw(); });
+cv.addEventListener('pointerleave', () => { mouse = null; hoverRoom = null; snapMark = null; $('tip').style.display = 'none'; draw(); });
 cv.addEventListener('wheel', e => {
   e.preventDefault();
   const f = Math.exp(-e.deltaY * 0.0015), [x, y] = [e.offsetX, e.offsetY];
   view.ox = x - (x - view.ox) * f; view.oy = y - (y - view.oy) * f; view.sc *= f; draw();
 }, { passive: false });
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' && e.target.type === 'number') return;
-  if (e.key === 'Escape' && align) endAlign();
-  if (e.key === 'Escape' && trim) endTrim();
-  if (e.key === 'f' || e.key === 'F') fit();
+  const tg = e.target;
+  if (tg.tagName === 'SELECT' || tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && !['checkbox', 'range'].includes(tg.type))) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (e.key === 'Escape') { if (align) endAlign(); else if (trim) endTrim(); else if (place) { place = null; treeUi(); changed(); } else if (sel.size) { sel.clear(); changed(); } }
+  if ((e.key === 'f' || e.key === 'F') && !ctrl) fit();
+  if ((e.key === 'r' || e.key === 'R') && !ctrl) {
+    if (place) { place.rot = (place.rot + 90) % 360; draw(); }
+    else if (sel.size) { sel.forEach(p => p.rot = (p.rot + 90) % 360); draw(); }
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size) { e.preventDefault(); plots = plots.filter(p => !sel.has(p)); sel.clear(); changed(); }
+  if (ctrl && (e.key === 'c' || e.key === 'C') && sel.size) { const s0 = [...sel], cx = s0.reduce((a, p) => a + p.x, 0) / s0.length, cy = s0.reduce((a, p) => a + p.y, 0) / s0.length; clip = s0.map(p => ({ type: p.type, dx: p.x - cx, dy: p.y - cy, rot: p.rot, capacity: p.capacity, system_odu: p.system_odu, note: p.note })); }
+  if (ctrl && (e.key === 'v' || e.key === 'V') && clip.length && mouse) {
+    const [x, y] = s2w(...mouse); sel.clear();
+    clip.forEach(c => { if (TYPES[c.type]) sel.add(addPlot(c.type, x + c.dx, y + c.dy, c.rot, { capacity: c.capacity, system_odu: c.system_odu, note: c.note })); });
+    changed();
+  }
   if ($('nudge').checked && cur.pdf && e.key.startsWith('Arrow')) {
     e.preventDefault(); const d = e.shiftKey ? 100 : 10;
     cur.pdf.t.x += e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0;
@@ -471,7 +735,7 @@ $('bAlign').onclick = () => align ? endAlign() : startAlign();
 $('bReset').onclick = () => { if (cur.pdf) { cur.pdf.t = { ...cur.pdf.t0 }; syncAdj(); } };
 $('bFit').onclick = fit;
 $('bOrder').onclick = () => { pdfOnTop = !pdfOnTop; $('bOrder').textContent = `⇅ 重ね順：${pdfOnTop ? 'PDF' : 'IFC'} が上`; draw(); };
-for (const id of ['vIfc', 'vPdf', 'vGrid', 'vFill', 'vLabel']) $(id).onchange = draw;
+for (const id of ['vIfc', 'vPdf', 'vGrid', 'vFill', 'vLabel', 'vNo', 'vPlot']) $(id).onchange = draw;
 for (const id of ['oIfc', 'oPdf']) $(id).oninput = () => { $(id + 'V').textContent = $(id).value + '%'; draw(); };
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 const THEMES = [['', '🖥 自動'], ['light', '☀ ライト'], ['dark', '🌙 ダーク']];
@@ -485,7 +749,7 @@ $('bTheme').onclick = () => { const t = document.documentElement.dataset.theme |
 try { const t = localStorage.getItem('plotdeck-theme'); if (t) setTheme(t); } catch (e) {}
 addEventListener('resize', resize);
 
-floorsUi(); roomsUi(); syncAdj(); resize(); fit();
+floorsUi(); roomsUi(); syncAdj(); setMaster(DEFAULT_MASTER); resize(); fit();
 </script>
 </body>
 </html>
