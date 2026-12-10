@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 (async () => {
 
-const APP_VERSION = 'v01_2026-12-10';
+const APP_VERSION = 'v01_2026-12-10.2';
 document.querySelectorAll('.app-ver').forEach(el => el.textContent = APP_VERSION);
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
@@ -504,7 +504,6 @@ function init3d() {
   group = new THREE.Group(); scene.add(group);
   const axes = new THREE.AxesHelper(5); scene.add(axes);
   applyTheme3d();
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyTheme3d(); render3d(); });
 }
 function applyTheme3d() { scene.background = new THREE.Color(getComputedStyle(document.body).getPropertyValue('--view').trim() || '#e9ecf0'); }
 function resize3d() {
@@ -581,12 +580,14 @@ function texCanvas(raw) {
   for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) g.drawImage(raw, dx, dy);
   g.globalCompositeOperation = 'source-over';
   if ($('chkWhite').checked) {
-    const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data, dark = isDark();
     for (let i = 0; i < d.length; i += 4) {
       const m = Math.min(d[i], d[i + 1], d[i + 2]), a = 255 - m;
       if (a === 0) { d[i + 3] = 0; continue; }
       const k = 255 / a;
-      d[i] = (d[i] - m) * k; d[i + 1] = (d[i + 1] - m) * k; d[i + 2] = (d[i + 2] - m) * k; d[i + 3] = a;
+      let r = (d[i] - m) * k, g2 = (d[i + 1] - m) * k, b = (d[i + 2] - m) * k;
+      if (dark) { const o = 255 - Math.max(r, g2, b) - Math.min(r, g2, b); r += o; g2 += o; b += o; }   // 明暗だけ反転（色相は保つ）
+      d[i] = r; d[i + 1] = g2; d[i + 2] = b; d[i + 3] = a;
     }
     g.putImageData(im, 0, 0);
   }
@@ -705,6 +706,23 @@ addEventListener('drop', e => {
   const pdfs = files.filter(f => /\.pdf$/i.test(f.name)), json = files.find(f => /\.json$/i.test(f.name));
   if (json) importJson(json); else if (pdfs.length) addPdfFiles(pdfs);
 });
+
+// ---------- テーマ（自動 / ライト / ダーク） ----------
+const isDark = () => document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
+const THEMES = { auto: '🌓 自動', light: '☀ ライト', dark: '🌙 ダーク' };
+function applyTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  $('btnTheme').textContent = THEMES[t];
+  if (scene) { applyTheme3d(); for (const id of [...floor3d.keys()]) disposeFloor3d(id); rebuild3d(); }
+}
+let theme = localStorage.getItem('ShaftPlanner.theme') || 'auto';
+if (!THEMES[theme]) theme = 'auto';
+applyTheme(theme);
+$('btnTheme').onclick = () => {
+  const keys = Object.keys(THEMES); theme = keys[(keys.indexOf(theme) + 1) % keys.length];
+  localStorage.setItem('ShaftPlanner.theme', theme); applyTheme(theme);
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(theme));
 
 // ---------- 起動 ----------
 setMode(null);
