@@ -39,7 +39,7 @@ header .ver{color:var(--sub);font-size:11px;margin-right:auto}
 .seg button:first-child{border-radius:6px 0 0 6px}
 .seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
 main{flex:1;display:flex;min-height:0}
-aside{width:300px;background:var(--panel);border-right:1px solid var(--border);overflow:auto;display:flex;flex-direction:column}
+aside{width:340px;background:var(--panel);border-right:1px solid var(--border);overflow:auto;display:flex;flex-direction:column}
 aside section{padding:10px;border-bottom:1px solid var(--border)}
 aside h2{font-size:12px;color:var(--sub);margin:0 0 6px;display:flex;align-items:center;gap:6px}
 aside h2 span{margin-right:auto}
@@ -61,8 +61,36 @@ aside h2 span{margin-right:auto}
 .grid2 label{color:var(--sub);font-size:12px}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .info{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6}
+select{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:3px 6px}
+.disp{display:flex;align-items:center;gap:4px;color:var(--sub);font-size:12px}
+.tabs{display:flex;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);z-index:1}
+.tabs button{flex:1;border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;padding:8px 4px}
+.tabs button.on{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
+.kind{display:inline-block;min-width:30px;text-align:center;font-size:11px;font-weight:600;color:#fff;border-radius:4px;padding:0 4px}
+.grp{font-size:12px;font-weight:600;color:var(--sub);margin:8px 0 2px}
+.grp:first-child{margin-top:0}
+.shaft-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:6px;cursor:pointer}
+.shaft-row:hover{background:var(--hover)}
+.shaft-row.sel{background:var(--accent-soft)}
+.shaft-row .nm{font-weight:600}
+.shaft-row .sub{color:var(--sub);font-size:12px;margin-left:auto}
+table.pipes{width:100%;border-collapse:collapse;margin-top:4px}
+table.pipes th{font-size:11px;color:var(--sub);font-weight:normal;text-align:left;padding:2px}
+table.pipes td{padding:2px}
+table.pipes select{width:100%}
+h3.sub{font-size:12px;margin:12px 0 4px;color:var(--text)}
+.type-row{display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.type-row input[type=color]{width:30px;height:26px;padding:0;border:1px solid var(--border);border-radius:4px;background:none}
+#vTable{position:absolute;inset:0;overflow:auto;padding:52px 12px 12px;display:none}
+#vTable table{border-collapse:collapse;background:var(--panel);font-size:12px}
+#vTable th,#vTable td{border:1px solid var(--border);padding:3px 6px;text-align:center;white-space:nowrap}
+#vTable th{background:var(--hover);font-weight:600}
+#vTable td.off{background:var(--view)}
+#vTable td.sum{font-weight:600;background:var(--accent-soft)}
+#vTable td input{width:58px;text-align:right;padding:1px 4px}
+#vTable th.fl{text-align:left}
 #stage{flex:1;position:relative;background:var(--view);min-width:0}
-#cv2d,#v3d{position:absolute;inset:0;width:100%;height:100%}
+#cv2d,#v3d,#vTable{position:absolute;inset:0;width:100%;height:100%}
 #v3d{display:none}
 #v3d canvas{display:block}
 .toolbar{position:absolute;left:10px;top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;z-index:2;right:10px;pointer-events:none}
@@ -88,7 +116,8 @@ dialog .note{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.5}
 <header>
   <h1>Shaft Planner</h1><span class="ver app-ver"></span>
   <button id="btnTheme" title="表示テーマ（自動 → ライト → ダーク）"></button>
-  <div class="seg"><button id="btn2d" class="on">2D</button><button id="btn3d">3D</button></div>
+  <div class="seg"><button id="btn2d" class="on">2D</button><button id="btn3d">3D</button><button id="btnTable">表</button></div>
+  <label class="disp">表示 <select id="dispSel"></select></label>
   <button id="btnAddPdf">PDF追加</button>
   <button id="btnExport">JSON書き出し</button>
   <button id="btnImport">JSON読み込み</button>
@@ -97,19 +126,39 @@ dialog .note{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.5}
 </header>
 <main>
   <aside>
-    <section>
-      <h2><span>PDF</span></h2>
-      <div id="pdfList"></div>
-    </section>
-    <section>
-      <h2><span>階（FL の高い順）</span></h2>
-      <div id="floorList"></div>
-    </section>
-    <section id="floorDetail"></section>
+    <div class="tabs"><button data-tab="plan" class="on">図面・階</button><button data-tab="shaft">シャフト</button><button data-tab="types">配管種別</button></div>
+    <div class="tab" id="tab-plan">
+      <section>
+        <h2><span>PDF</span></h2>
+        <div id="pdfList"></div>
+      </section>
+      <section>
+        <h2><span>階（FL の高い順）</span></h2>
+        <div id="floorList"></div>
+      </section>
+      <section id="floorDetail"></section>
+    </div>
+    <div class="tab" id="tab-shaft" hidden>
+      <section>
+        <div class="grid2"><label>表示階</label><select id="shaftFloorSel"></select></div>
+        <div class="btns"><button id="btnNewShaft">▭ シャフト作成</button></div>
+      </section>
+      <section><div id="shaftList"></div></section>
+      <section id="shaftDetail"></section>
+    </div>
+    <div class="tab" id="tab-types" hidden>
+      <section>
+        <h2><span>配管種別</span></h2>
+        <div id="typeList"></div>
+        <div class="btns"><button id="btnAddType">＋ 種別を追加</button></div>
+      </section>
+    </div>
   </aside>
   <div id="stage">
     <canvas id="cv2d"></canvas>
     <div id="v3d"></div>
+    <div id="vTable"></div>
+    <datalist id="groupList"></datalist>
     <div class="toolbar" id="toolbar"></div>
     <div class="panel3d" id="panel3d">
       <label>不透明度 <input type="range" id="opacity" min="0.1" max="1" step="0.05" value="0.85"></label>
