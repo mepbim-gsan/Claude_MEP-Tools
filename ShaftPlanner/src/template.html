@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shaft Planner</title>
+<style>
+:root{
+  --bg:#f3f4f6; --panel:#ffffff; --border:#d9dde3; --text:#1c2128; --sub:#6b7280;
+  --accent:#1a3a6b; --accent-soft:#e3e9f3; --hover:#eef1f5; --view:#e9ecf0; --warn:#b45309; --ok:#16a34a;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15181d; --panel:#1d2128; --border:#323844; --text:#e6e8eb; --sub:#9aa3af;
+    --accent:#8fb0e6; --accent-soft:#25324a; --hover:#262c36; --view:#22262d; --warn:#f59e0b; --ok:#4ade80;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Yu Gothic UI","Yu Gothic",sans-serif;font-size:13px;color:var(--text);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--hover)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+button.icon{padding:2px 6px;border-color:transparent;background:transparent}
+button.icon:hover{background:var(--hover)}
+input[type=text],input[type=number]{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:3px 6px;width:100%}
+header{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--border)}
+header h1{font-size:15px;margin:0 6px 0 0}
+header .ver{color:var(--sub);font-size:11px;margin-right:auto}
+.seg{display:inline-flex}
+.seg button{border-radius:0}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+main{flex:1;display:flex;min-height:0}
+aside{width:300px;background:var(--panel);border-right:1px solid var(--border);overflow:auto;display:flex;flex-direction:column}
+aside section{padding:10px;border-bottom:1px solid var(--border)}
+aside h2{font-size:12px;color:var(--sub);margin:0 0 6px;display:flex;align-items:center;gap:6px}
+aside h2 span{margin-right:auto}
+.empty{color:var(--sub);font-size:12px}
+.pdf-item{margin-bottom:6px}
+.pdf-name{display:flex;align-items:center;gap:4px;font-weight:600;word-break:break-all}
+.pdf-name .miss{color:var(--warn);font-weight:normal;font-size:11px}
+.pages{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pages button{padding:1px 7px;font-size:12px}
+.floor-row{display:flex;align-items:center;gap:4px;padding:4px 4px;border-radius:6px;cursor:pointer}
+.floor-row:hover{background:var(--hover)}
+.floor-row.sel{background:var(--accent-soft)}
+.floor-row .nm{font-weight:600;min-width:44px}
+.floor-row .fl{color:var(--sub);font-size:12px;margin-right:auto}
+.badge{font-size:11px;border-radius:4px;padding:0 5px;border:1px solid}
+.badge.ok{color:var(--ok);border-color:var(--ok)}
+.badge.ng{color:var(--warn);border-color:var(--warn)}
+.grid2{display:grid;grid-template-columns:70px 1fr;gap:5px 6px;align-items:center}
+.grid2 label{color:var(--sub);font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.info{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6}
+#stage{flex:1;position:relative;background:var(--view);min-width:0}
+#cv2d,#v3d{position:absolute;inset:0;width:100%;height:100%}
+#v3d{display:none}
+#v3d canvas{display:block}
+.toolbar{position:absolute;left:10px;top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;z-index:2;right:10px;pointer-events:none}
+.toolbar>*{pointer-events:auto}
+.hint{background:rgba(26,58,107,.92);color:#fff;border-radius:6px;padding:4px 10px;font-size:12px}
+.hint:empty{display:none}
+.panel3d{position:absolute;right:10px;top:10px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:8px 10px;z-index:2;font-size:12px;display:none;width:200px}
+.panel3d label{white-space:nowrap;display:flex;align-items:center;gap:6px;margin:3px 0}
+.panel3d input[type=range]{flex:1}
+dialog{border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);padding:16px;min-width:320px}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog h3{margin:0 0 10px;font-size:14px}
+dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+dialog .note{font-size:12px;color:var(--sub);margin-top:8px;line-height:1.5}
+.xy{display:grid;grid-template-columns:40px 1fr 1fr;gap:5px 6px;align-items:center}
+.xy .h{font-size:11px;color:var(--sub);text-align:center}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#222;color:#fff;padding:6px 14px;border-radius:6px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+#toast.show{opacity:.92}
+#drop{position:fixed;inset:0;background:rgba(26,58,107,.25);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:18px;font-weight:600;z-index:20;pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Shaft Planner</h1><span class="ver app-ver"></span>
+  <div class="seg"><button id="btn2d" class="on">2D</button><button id="btn3d">3D</button></div>
+  <button id="btnAddPdf">PDF追加</button>
+  <button id="btnExport">JSON書き出し</button>
+  <button id="btnImport">JSON読み込み</button>
+  <input type="file" id="filePdf" accept="application/pdf,.pdf" multiple hidden>
+  <input type="file" id="fileJson" accept=".json,application/json" hidden>
+</header>
+<main>
+  <aside>
+    <section>
+      <h2><span>PDF</span></h2>
+      <div id="pdfList"></div>
+    </section>
+    <section>
+      <h2><span>階（FL の高い順）</span></h2>
+      <div id="floorList"></div>
+    </section>
+    <section id="floorDetail"></section>
+  </aside>
+  <div id="stage">
+    <canvas id="cv2d"></canvas>
+    <div id="v3d"></div>
+    <div class="toolbar" id="toolbar"></div>
+    <div class="panel3d" id="panel3d">
+      <label>不透明度 <input type="range" id="opacity" min="0.1" max="1" step="0.05" value="0.85"></label>
+      <label><input type="checkbox" id="chkWhite" checked> 白地を透明にする</label>
+      <label><input type="checkbox" id="chkLabel" checked> 階名を表示</label>
+      <label><input type="checkbox" id="chkFrame" checked> 図面の枠を表示</label>
+      <div class="btns"><button id="btnFit3d">⤢ 全体</button></div>
+    </div>
+  </div>
+</main>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<div id="drop">PDF / JSON をドロップ</div>
+<script type="text/plain" id="pdfWorkerSrc">/*__WORKER__*/</script>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
