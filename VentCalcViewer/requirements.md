@@ -19,7 +19,7 @@ IFC モデルに格納された換気計算の結果を「換気計算書」と�
 - 室 = `IfcSpace`、機器 = `IfcAirTerminal`（吹出口・吸込口）/`IfcFan`/`IfcFlowTerminal`/`IfcFlowMovingDevice` 等（対象クラスは設定で変更可）
 
 ### 3.2 パラメータ
-`parameters.md` 参照（IFC 標準・Space 入力・数式・機器集計に分類）。Pset名・プロパティ名は設定画面で変更でき、設定は localStorage 保存＋JSON 書き出し/読み込み。
+`parameters.md` 参照（Space に持たせるパラメータ／ビューア側で用意する値（IFC 取得・計算・チェック）／機器に分類）。床面積は申告値（Space のパラメータ）を使い、IFC 算出値は比較のみ。Pset名・プロパティ名は設定画面で変更でき、設定は localStorage 保存＋JSON 書き出し/読み込み。
 
 ## 4. 機能要件
 ### 4.1 換気計算書（表）
