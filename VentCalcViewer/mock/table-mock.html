@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>換気計算ビューア 表モック</title>
+<style>
+:root{--line:#9aa3ad;--head:#eef1f4;--calc:#e8f3ff;--ng:#ffe1e1;--ok:#e3f6e6;--warn:#fff6d6}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Yu Gothic UI","Meiryo",sans-serif;font-size:12px;color:#222;background:#fff}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #ccc;background:#fafbfc;position:sticky;top:0;z-index:20}
+header h1{font-size:15px;margin:0 8px 0 0}
+header .ver{color:#888;font-size:11px}
+button,select,input{font:inherit}
+button{padding:4px 10px;border:1px solid #aaa;background:#fff;border-radius:4px;cursor:pointer}
+button:hover{background:#f0f0f0}
+#drop{border:2px dashed #aaa;border-radius:8px;padding:28px;margin:16px;text-align:center;color:#666}
+#drop.over{background:#eef6ff;border-color:#4a90d9}
+#info{padding:6px 12px;color:#444}
+#info .warn{background:var(--warn);padding:4px 8px;border-radius:4px;display:inline-block;margin:2px 0}
+.wrap{overflow:auto;margin:0 12px 12px;border:1px solid var(--line);max-height:calc(100vh - 150px)}
+table{border-collapse:collapse;white-space:nowrap}
+th,td{border:1px solid var(--line);padding:3px 6px}
+thead th{background:var(--head);font-weight:normal;text-align:left;vertical-align:top;position:sticky;z-index:5}
+thead tr:nth-child(1) th{top:0;height:24px}
+thead tr:nth-child(2) th{top:24px;height:24px}
+thead tr:nth-child(3) th{top:48px}
+thead th.grp{font-weight:bold}
+td.num{text-align:right}
+td.calc{background:var(--calc)}
+td.ok{background:var(--ok);text-align:center}
+td.ng{background:var(--ng);text-align:center;color:#b00;font-weight:bold}
+td.miss{background:var(--warn);text-align:center;color:#8a6d00}
+td.c{text-align:center}
+tbody tr:hover td{outline:1px solid #4a90d9;outline-offset:-1px}
+tr.pseudo td{color:#555}
+.legend span{display:inline-block;padding:1px 8px;margin-right:6px;border:1px solid var(--line)}
+#settings{display:none;margin:0 12px 10px;padding:10px;border:1px solid #ccc;border-radius:6px;background:#fcfcfc}
+#settings.open{display:block}
+#settings .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 16px}
+#settings label{display:flex;justify-content:space-between;gap:6px;align-items:center}
+#settings input{width:150px;padding:2px 4px}
+#settings h3{margin:8px 0 4px;font-size:12px}
+.sub{color:#666;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1>換気計算ビューア <span class="ver">表モック v0.1</span></h1>
+  <input type="file" id="file" accept=".ifc">
+  <label>階 <select id="fStorey"><option value="">すべて</option></select></label>
+  <label><input type="checkbox" id="fKyo"> 居室のみ</label>
+  <label><input type="checkbox" id="fNg"> NG・未入力のみ</label>
+  <input type="search" id="fText" placeholder="室名・機器で絞り込み">
+  <button id="btnSettings">パラメータ名（仮）</button>
+  <span class="legend"><span style="background:var(--calc)">計算値</span><span style="background:var(--ok)">OK</span><span style="background:var(--ng)">NG</span><span style="background:var(--warn)">未入力</span></span>
+</header>
+
+<div id="settings">
+  <div class="sub">IFC のプロパティ名（Pset名は問わず、名前が一致したものを読む）。変更はこの PC に保存。</div>
+  <div id="settingsBody"></div>
+  <div style="margin-top:8px"><button id="btnApply">反映</button> <button id="btnReset">初期値に戻す</button></div>
+</div>
+
+<div id="drop">IFC ファイルをドロップ、または上の「ファイルを選択」から開く</div>
+<div id="info"></div>
+<div class="wrap" id="wrap" style="display:none">
+<table id="tbl">
+<thead>
+<tr>
+  <th rowspan="3">系統名</th><th rowspan="3">階</th><th rowspan="3">室名</th>
+  <th class="grp" colspan="4">室条件</th>
+  <th class="grp" colspan="10">建築基準法</th>
+  <th class="grp">駐車場法</th>
+  <th class="grp" colspan="10">その他の換気計算</th>
+  <th rowspan="2">最大有効<br>換気量</th>
+  <th rowspan="2">設計<br>換気量</th>
+  <th rowspan="2">判定</th>
+  <th class="grp" colspan="4">設計換気量・系統別風量</th>
+  <th rowspan="3">機器名称<br>（機器番号）</th>
+  <th rowspan="3">備考</th>
+</tr>
+<tr>
+  <th colspan="4"></th>
+  <th colspan="2">居室の換気(*1)</th>
+  <th colspan="4">調理室等の換気(*2)</th>
+  <th colspan="4">シックハウスに関する居室換気(*3)</th>
+  <th>駐車場</th>
+  <th colspan="2">換気回数による計算</th>
+  <th colspan="5">単位必要外気量による計算</th>
+  <th colspan="3">発生熱除去</th>
+  <th colspan="4"></th>
+</tr>
+<tr>
+  <th>居室</th><th>床面積<br>Af<br>(㎡)</th><th>天井高<br>h<br>(m)</th><th>室容積<br>V1=Af·h<br>(m3)</th>
+  <th>1人当りの<br>占有面積N<br>(㎡/人)</th><th>有効換気量<br>V=20Af/N<br>(m3/h)</th>
+  <th>フード<br>別定数 NF<br>(-)</th><th>理論<br>排ガス量 K<br>(m3/kWh)</th><th>燃料<br>消費量 Q<br>(kW)</th><th>有効換気量<br>V=NF·K·Q<br>(m3/h)</th>
+  <th>床面積<br>As<br>(㎡)</th><th>天井高<br>hs<br>(m)</th><th>換気回数<br>ns<br>(回/h)</th><th>有効換気量<br>V=ns·As·hs<br>(m3/h)</th>
+  <th>有効換気量(*4)<br>V=14Af<br>(m3/h)</th>
+  <th>換気回数<br>n<br>(回/h)</th><th>換気量<br>V=n·V1<br>(m3/h)</th>
+  <th>人員密度<br>np<br>(人/㎡)</th><th>人員数<br>Np<br>(人)</th><th>1人あたり<br>外気量 Qp<br>(m3/人·h)</th><th>単位面積<br>外気量 Qf<br>(m3/h·㎡)</th><th>有効換気量<br>V(*5)<br>(m3/h)</th>
+  <th>発生熱量<br>(顕熱) Hs<br>(kW)</th><th>温度差<br>ΔT<br>(K)</th><th>有効換気量<br>V(*6)<br>(m3/h)</th>
+  <th>(m3/h)</th><th>(m3/h)</th><th></th>
+  <th>換気<br>種別</th><th>外気<br>(m3/h)</th><th>排気<br>(m3/h)</th><th>還気<br>(m3/h)</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+
+<script>
+'use strict';
+// ===== パラメータ名（仮） =====
+const DEFAULT_PARAMS = {
+  space: {
+    kyo:'居室', Af:'床面積Af', h:'天井高h', sys:'換気系統名', kind:'換気種別', Vd:'設計換気量',
+    OA:'外気量', EA:'排気量', RA:'還気量', note:'換気備考',
+    N:'占有面積N', kitchenSep:'調理室等別紙', NF:'フード別定数NF', K:'理論排ガス量K', Q:'燃料消費量Q', VfSep:'調理室等有効換気量',
+    ns:'シックハウス換気回数ns', As:'シックハウス床面積As', hs:'シックハウス天井高hs',
+    park:'駐車場', n:'換気回数n', np:'人員密度np', Np:'人員数Np', Qp:'1人あたり外気量Qp', Qf:'単位面積外気量Qf',
+    Hs:'発生熱量Hs', dT:'温度差ΔT'
+  },
+  equip: { no:'機器番号', flow:'風量', target:'対象室', place:'設置場所' },
+  option: { roomKey:'number', delim:';' }
+};
+const LABELS = {
+  kyo:'居室', Af:'床面積 Af', h:'天井高 h', sys:'換気系統名', kind:'換気種別', Vd:'設計換気量',
+  OA:'外気量', EA:'排気量', RA:'還気量', note:'備考',
+  N:'占有面積 N', kitchenSep:'調理室等 別紙', NF:'フード別定数 NF', K:'理論排ガス量 K', Q:'燃料消費量 Q', VfSep:'調理室等 有効換気量(別紙)',
+  ns:'シックハウス ns', As:'シックハウス As', hs:'シックハウス hs',
+  park:'駐車場', n:'換気回数 n', np:'人員密度 np', Np:'人員数 Np', Qp:'1人あたり外気量 Qp', Qf:'単位面積外気量 Qf',
+  Hs:'発生熱量 Hs', dT:'温度差 ΔT',
+  no:'機器番号', flow:'設計風量', target:'対象室', place:'設置場所'
+};
+const LS_KEY = 'ventcalc-mock-params';
+let P = loadParams();
+function loadParams(){
+  try{ const s = JSON.parse(localStorage.getItem(LS_KEY)); if(s) return deepMerge(structuredClone(DEFAULT_PARAMS), s); }catch(e){}
+  return structuredClone(DEFAULT_PARAMS);
+}
+function deepMerge(a,b){ for(const k in b){ if(b[k] && typeof b[k]==='object') a[k]=deepMerge(a[k]||{},b[k]); else a[k]=b[k]; } return a; }
+
+// ===== STEP パーサ（必要な実体だけ遅延解析） =====
+function decodeStep(s){
+  s = s.replace(/\\X2\\([0-9A-Fa-f]+)\\X0\\/g,(m,h)=>{let r='';for(let i=0;i<h.length;i+=4)r+=String.fromCharCode(parseInt(h.substr(i,4),16));return r;});
+  s = s.replace(/\\X\\([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));
+  return s.replace(/\\S\\(.)/g,(m,c)=>String.fromCharCode(c.charCodeAt(0)+128));
+}
+class StepModel{
+  constructor(text){
+    this.text = text; this.index = new Map(); this.byType = new Map(); this.cache = new Map();
+    const re = /^#(\d+)\s*=\s*([A-Z0-9_]+)\s*\(/gm; let m;
+    while((m = re.exec(text))){
+      const id = +m[1], type = m[2];
+      this.index.set(id,{type,pos:re.lastIndex});
+      let a = this.byType.get(type); if(!a) this.byType.set(type,a=[]); a.push(id);
+    }
+  }
+  ids(type){ return this.byType.get(type)||[]; }
+  type(id){ const e=this.index.get(id); return e?e.type:null; }
+  args(id){
+    if(this.cache.has(id)) return this.cache.get(id);
+    const e = this.index.get(id); if(!e) return null;
+    this.p = e.pos; const a = this.parseList(); this.cache.set(id,a); return a;
+  }
+  parseList(){ // this.p は '(' の直後
+    const t=this.text, out=[];
+    for(;;){
+      this.skip(); const c=t[this.p];
+      if(c===')'){ this.p++; return out; }
+      if(c===','){ this.p++; continue; }
+      out.push(this.parseValue());
+    }
+  }
+  skip(){ const t=this.text; while(/\s/.test(t[this.p])) this.p++; }
+  parseValue(){
+    const t=this.text; this.skip(); const c=t[this.p];
+    if(c==='$'||c==='*'){ this.p++; return null; }
+    if(c==='('){ this.p++; return this.parseList(); }
+    if(c==="'"){
+      let i=this.p+1, s='';
+      for(;;){ const j=t.indexOf("'",i); if(t[j+1]==="'"){ s+=t.slice(i,j+1); i=j+2; } else { s+=t.slice(i,j); this.p=j+1; break; } }
+      return decodeStep(s);
+    }
+    if(c==='#'){ const m=/^#(\d+)/.exec(t.slice(this.p,this.p+20)); this.p+=m[0].length; return {ref:+m[1]}; }
+    if(c==='.'){ const j=t.indexOf('.',this.p+1); const v=t.slice(this.p+1,j); this.p=j+1; return {enum:v}; }
+    if(/[A-Z]/.test(c)){
+      const m=/^[A-Z0-9_]+/.exec(t.slice(this.p,this.p+80)); this.p+=m[0].length; this.skip();
+      this.p++; const inner=this.parseList(); return {typed:m[0],value:inner[0]};
+    }
+    const m=/^[-+0-9.Ee]+/.exec(t.slice(this.p,this.p+40)); this.p+=m[0].length; return parseFloat(m[0]);
+  }
+}
+
+// ===== IFC からデータ抽出 =====
+const AIR_CLASS = [ // 系統タイプ名 → 区分
+  {re:/^103|外気|OA/i, cls:'OA'}, {re:/^105|排気|EA/i, cls:'EA'}, {re:/^102|還気|RA/i, cls:'RA'}, {re:/^101|給気|SA/i, cls:'SA'}
+];
+function airClass(sysType){ for(const r of AIR_CLASS) if(r.re.test(sysType||'')) return r.cls; return null; }
+
+function extract(text){
+  const M = new StepModel(text);
+  // 単位
+  let lenF = 1, hasFlowUnit = false;
+  for(const id of M.ids('IFCSIUNIT')){
+    const a=M.args(id);
+    if(a[1]&&a[1].enum==='LENGTHUNIT'){ lenF = a[2]&&a[2].enum==='MILLI'?0.001:a[2]&&a[2].enum==='CENTI'?0.01:1; }
+    if(a[1]&&a[1].enum==='VOLUMETRICFLOWRATEUNIT') hasFlowUnit = true;
+  }
+  if(M.ids('IFCDERIVEDUNIT').some(id=>{const a=M.args(id);return a[1]&&a[1].enum==='VOLUMETRICFLOWRATEUNIT';})) hasFlowUnit = true;
+  const conv = v=>{
+    if(v==null) return null;
+    if(typeof v!=='object') return v;
+    if(v.typed){
+      let x=v.value; if(x&&x.enum!==undefined) x = x.enum==='T'?true:x.enum==='F'?false:null;
+      if(typeof x==='number'){
+        if(/LENGTHMEASURE/.test(v.typed)) return x*lenF;
+        if(v.typed==='IFCVOLUMETRICFLOWRATEMEASURE' && !hasFlowUnit) return x*3600; // m3/s → m3/h（暫定）
+      }
+      return x;
+    }
+    return null;
+  };
+  // 階
+  const storeyName = new Map();
+  for(const id of M.ids('IFCBUILDINGSTOREY')){ const a=M.args(id); storeyName.set(id, a[2]||a[7]||''); }
+  const storeyOf = new Map(), storeyElev = new Map();
+  for(const id of M.ids('IFCBUILDINGSTOREY')){ const a=M.args(id); storeyElev.set(storeyName.get(id), a[9]||0); }
+  for(const id of M.ids('IFCRELCONTAINEDINSPATIALSTRUCTURE')){
+    const a=M.args(id), s=a[5]&&a[5].ref; if(!storeyName.has(s)) continue;
+    for(const r of a[4]||[]) storeyOf.set(r.ref, storeyName.get(s));
+  }
+  for(const id of M.ids('IFCRELAGGREGATES')){
+    const a=M.args(id), s=a[4]&&a[4].ref; if(!storeyName.has(s)) continue;
+    for(const r of a[5]||[]) storeyOf.set(r.ref, storeyName.get(s));
+  }
+  // プロパティ（インスタンス＋タイプ）
+  const props = new Map(); // elemId → Map(name → value)
+  const readPset = (psetId, target)=>{
+    const pa=M.args(psetId); if(!pa||M.type(psetId)!=='IFCPROPERTYSET') return;
+    for(const r of pa[4]||[]){
+      if(M.type(r.ref)!=='IFCPROPERTYSINGLEVALUE') continue;
+      const p=M.args(r.ref); const v=conv(p[2]);
+      if(!target.has(p[0])) target.set(p[0], v);
+      target.set(pa[2]+'.'+p[0], v);
+    }
+  };
+  const propsOf = id=>{ let m=props.get(id); if(!m) props.set(id,m=new Map()); return m; };
+  for(const id of M.ids('IFCRELDEFINESBYPROPERTIES')){
+    const a=M.args(id), ps=a[5]&&a[5].ref;
+    for(const r of a[4]||[]) readPset(ps, propsOf(r.ref));
+  }
+  for(const id of M.ids('IFCRELDEFINESBYTYPE')){
+    const a=M.args(id), t=a[5]&&a[5].ref, ta=M.args(t); if(!ta) continue;
+    const typeProps = new Map(); for(const r of ta[5]||[]) readPset(r.ref, typeProps);
+    for(const r of a[4]||[]){ const m=propsOf(r.ref); for(const [k,v] of typeProps) if(!m.has(k)) m.set(k,v); }
+  }
+  // 系統
+  const systemsOf = new Map();
+  for(const id of M.ids('IFCRELASSIGNSTOGROUP')){
+    const a=M.args(id), g=a[6]&&a[6].ref; if(M.type(g)!=='IFCSYSTEM') continue;
+    const ga=M.args(g); const sys={name:ga[2]||'', type:ga[4]||''};
+    for(const r of a[4]||[]){ let l=systemsOf.get(r.ref); if(!l) systemsOf.set(r.ref,l=[]); l.push(sys); }
+  }
+  // 室
+  const spaces = M.ids('IFCSPACE').map(id=>{
+    const a=M.args(id);
+    return {id, guid:a[0], number:a[2]||'', name:a[7]||'', storey:storeyOf.get(id)||'', props:props.get(id)||new Map()};
+  });
+  // 機器（換気関連）
+  const equips = [];
+  for(const t of ['IFCFLOWMOVINGDEVICE','IFCENERGYCONVERSIONDEVICE','IFCUNITARYEQUIPMENT','IFCFAN','IFCAIRTOAIRHEATRECOVERY']){
+    for(const id of M.ids(t)){
+      const a=M.args(id); const sys=systemsOf.get(id)||[];
+      const objType=a[4]||'', name=a[2]||'';
+      const airSys = sys.filter(s=>airClass(s.type));
+      if(!airSys.length && !/FAN|送風機|全熱|空調機|換気/.test(objType+name)) continue;
+      equips.push({id, guid:a[0], name, objType, tag:a[7]||'', storey:storeyOf.get(id)||'', props:props.get(id)||new Map(), systems:airSys.length?airSys:sys});
+    }
+  }
+  return {spaces, equips, storeyElev, counts:{spaces:spaces.length, equips:equips.length, lenF, hasFlowUnit}};
+}
+
+// ===== 計算 =====
+const num = v=>{ if(v==null||v==='') return null; const x=typeof v==='number'?v:parseFloat(String(v).replace(/,/g,'')); return isFinite(x)?x:null; };
+const yes = v=>v===true||/^(yes|true|t|はい|1|○|〇|on)$/i.test(String(v??'').trim());
+function pget(props, key){ const name=P.space[key]??P.equip[key]; if(!name) return null; const v=props.get(name); return v===undefined?null:v; }
+
+function equipInfo(e){
+  const no = pget(e.props,'no') || e.tag || '';
+  let flow = num(pget(e.props,'flow')), flowSrc='param';
+  if(flow==null){ const m=/([\d.]+)\s*m3\/h/i.exec(e.objType||e.name); if(m){ flow=+m[1]; flowSrc='typename'; } }
+  const target = String(pget(e.props,'target')??'').split(P.option.delim).map(s=>s.trim()).filter(Boolean);
+  const place = pget(e.props,'place') || '';
+  const typeName = (e.objType||e.name).replace(/^[^:]*?_/, '').replace(/:\d+$/,'');
+  const cls = [...new Set(e.systems.map(s=>airClass(s.type)).filter(Boolean))];
+  return {...e, no:String(no), flow, flowSrc, target, place, typeName, cls};
+}
+
+function calcSpace(s){
+  const g = k=>pget(s.props,k), n_ = k=>num(g(k));
+  const r = {src:s, storey:s.storey, room:(s.number?s.number+' ':'')+s.name};
+  r.kyo = yes(g('kyo')); r.park = yes(g('park')); r.kitchenSep = yes(g('kitchenSep'));
+  for(const k of ['Af','h','N','NF','K','Q','VfSep','ns','As','hs','n','np','Np','Qp','Qf','Hs','dT','Vd','OA','EA','RA']) r[k]=n_(k);
+  r.sys = g('sys')||''; r.kind = g('kind')||''; r.note = g('note')||'';
+  r.V1 = r.Af!=null&&r.h!=null ? r.Af*r.h : null;
+  r.Vk = r.kyo&&r.Af!=null&&r.N ? 20*r.Af/r.N : null;
+  r.Vf = r.kitchenSep ? r.VfSep : (r.NF!=null&&r.K!=null&&r.Q!=null ? r.NF*r.K*r.Q : null);
+  r.AsE = r.kyo ? (r.As ?? r.Af) : r.As; r.hsE = r.kyo ? (r.hs ?? r.h) : r.hs;
+  r.Vs = r.kyo&&r.ns!=null&&r.AsE!=null&&r.hsE!=null ? r.ns*r.AsE*r.hsE : null;
+  r.Vp = r.park&&r.Af!=null ? 14*r.Af : null;
+  r.Vn = r.n!=null&&r.V1!=null ? r.n*r.V1 : null;
+  r.NpE = r.Np ?? (r.np!=null&&r.Af!=null ? r.np*r.Af : null);
+  r.Vo = (r.NpE!=null&&r.Qp!=null)||(r.Qf!=null&&r.Af!=null) ? (r.NpE!=null&&r.Qp!=null?r.NpE*r.Qp:0)+(r.Qf!=null&&r.Af!=null?r.Qf*r.Af:0) : null;
+  r.Vh = r.Hs!=null&&r.dT ? 3600*r.Hs/(1.2*1.006*r.dT) : null;
+  const vs=[r.Vk,r.Vf,r.Vs,r.Vp,r.Vn,r.Vo,r.Vh].filter(v=>v!=null);
+  r.Vmax = vs.length?Math.max(...vs):null;
+  if(r.Vd!=null && r.Vmax!=null) r.judge = r.Vd>=r.Vmax?'OK':'NG';
+  else if(r.kyo && r.Vd==null) r.judge = '未入力';
+  else r.judge = '';
+  return r;
+}
+
+const sysLabel = x=>x.type ? x.type+(x.name?'（'+x.name+'）':'') : x.name;
+function roomKeyOf(s){ return P.option.roomKey==='name'?s.name : P.option.roomKey==='guid'?s.guid : s.number; }
+
+function buildRows(data){
+  const eqs = data.equips.map(equipInfo);
+  const rows = [];
+  if(data.spaces.length){
+    const byKey = new Map(); for(const s of data.spaces) byKey.set(String(roomKeyOf(s)), s);
+    const linked = new Map(); // spaceId → equips
+    for(const e of eqs) for(const k of e.target){ const s=byKey.get(k); if(!s) continue; let l=linked.get(s.id); if(!l) linked.set(s.id,l=[]); l.push(e); }
+    for(const s of data.spaces){
+      const r = calcSpace(s); const le = linked.get(s.id)||[];
+      r.equips = le.map(e=>e.no+(e.typeName?'（'+e.typeName+'）':'')).join(', ');
+      if(!r.sys) r.sys = [...new Set(le.flatMap(e=>e.systems.map(sysLabel)))].join(', ');
+      rows.push(r);
+    }
+    const orphan = eqs.filter(e=>!e.target.length || e.target.every(k=>!byKey.has(k)));
+    return {rows, pseudo:false, orphan:orphan.length, eqCount:eqs.length};
+  }
+  // 室が無い場合: 機器ごとの仮行
+  for(const e of eqs){
+    const r = {pseudo:true, storey:e.storey, room:e.target.join(P.option.delim)||(e.place?'設置: '+e.place:''), sys:[...new Set(e.systems.map(sysLabel))].join(', '), equips:e.no+'（'+e.typeName+'）', note:e.flowSrc==='typename'?'風量はタイプ名から':''};
+    for(const c of e.cls){ if(c==='OA'||c==='EA'||c==='RA') r[c]=(r[c]||0)+(e.flow||0); }
+    if(!e.cls.some(c=>c!=='SA') && e.flow!=null && e.cls.includes('SA')) r.note=(r.note?r.note+' / ':'')+'給気 '+e.flow+' m3/h';
+    rows.push(r);
+  }
+  return {rows, pseudo:true, orphan:0, eqCount:eqs.length};
+}
+
+// ===== 表示 =====
+const COLS = [
+  ['sys','t'],['storey','t'],['room','t'],
+  ['kyo','kyo'],['Af',2],['h',2],['V1',1,1],
+  ['N',1],['Vk',0,1],
+  ['NF',0,0,'kit'],['K',2,0,'kit'],['Q',1,0,'kit'],['Vf',0,1],
+  ['AsE',2,'def'],['hsE',2,'def'],['ns',2],['Vs',0,1],
+  ['Vp',0,1],
+  ['n',1],['Vn',0,1],
+  ['np',2],['NpE',1,'def'],['Qp',0],['Qf',1],['Vo',0,1],
+  ['Hs',1],['dT',1],['Vh',0,1],
+  ['Vmax',0,1],['Vd',0],['judge','judge'],
+  ['kind','t'],['OA',0],['EA',0],['RA',0],
+  ['equips','t'],['note','t']
+];
+const fmt = (v,d)=>v==null||v===''?'':(typeof v==='number'?v.toLocaleString('ja-JP',{minimumFractionDigits:d,maximumFractionDigits:d}):String(v));
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let DATA=null, RESULT=null;
+function render(){
+  if(!RESULT) return;
+  const fs=document.getElementById('fStorey').value, fk=document.getElementById('fKyo').checked, fn=document.getElementById('fNg').checked;
+  const ft=document.getElementById('fText').value.trim().toLowerCase();
+  const order = s=>DATA.storeyElev.get(s)??1e9;
+  const rows = RESULT.rows.filter(r=>(!fs||r.storey===fs)&&(!fk||r.kyo)&&(!fn||r.judge==='NG'||r.judge==='未入力')
+    &&(!ft||((r.room||'')+' '+(r.equips||'')+' '+(r.sys||'')).toLowerCase().includes(ft)))
+    .sort((a,b)=>order(a.storey)-order(b.storey)||String(a.room||'').localeCompare(String(b.room||''),'ja')||String(a.sys||'').localeCompare(String(b.sys||''),'ja'));
+  const html = rows.map(r=>{
+    const tds = COLS.map(([k,d,calc,opt])=>{
+      let v=r[k];
+      if(d==='t') return `<td>${esc(v??'')}</td>`;
+      if(d==='kyo') return `<td class="c">${r.pseudo?'':v?'○':''}</td>`;
+      if(d==='judge') return `<td class="${v==='OK'?'ok':v==='NG'?'ng':v?'miss':''}">${esc(v||'')}</td>`;
+      if(opt==='kit' && r.kitchenSep) return `<td class="c">別紙</td>`;
+      const isDef = calc==='def' && r[k.replace(/E$/,'')]==null && v!=null;
+      return `<td class="num${(calc===1||isDef)&&v!=null?' calc':''}">${fmt(v,d)}</td>`;
+    }).join('');
+    return `<tr class="${r.pseudo?'pseudo':''}">${tds}</tr>`;
+  }).join('');
+  document.getElementById('tbody').innerHTML = html || `<tr><td colspan="${COLS.length}">該当なし</td></tr>`;
+}
+
+function showInfo(fileName){
+  const c=DATA.counts, msgs=[];
+  msgs.push(`<b>${esc(fileName)}</b> ｜ 室(IfcSpace) ${c.spaces} ｜ 換気関連機器 ${RESULT.eqCount} ｜ 長さ単位 ${c.lenF===0.001?'mm':c.lenF===1?'m':c.lenF}`);
+  if(RESULT.pseudo) msgs.push('<span class="warn">IfcSpace が無いため、機器ごとの仮行で表示しています（室の列は空欄。外気・排気・還気は機器の系統区分で振り分け）</span>');
+  else if(RESULT.orphan) msgs.push(`<span class="warn">対象室が未設定、または一致する室が無い機器: ${RESULT.orphan} 台</span>`);
+  document.getElementById('info').innerHTML = msgs.join('<br>');
+}
+
+function refreshStoreys(){
+  const sel=document.getElementById('fStorey'), cur=sel.value;
+  const st=[...new Set(RESULT.rows.map(r=>r.storey).filter(Boolean))].sort((a,b)=>(DATA.storeyElev.get(a)??0)-(DATA.storeyElev.get(b)??0));
+  sel.innerHTML='<option value="">すべて</option>'+st.map(s=>`<option${s===cur?' selected':''}>${esc(s)}</option>`).join('');
+}
+
+let fileName='';
+function rebuild(){ if(!DATA) return; RESULT=buildRows(DATA); refreshStoreys(); showInfo(fileName); render(); }
+
+async function openFile(f){
+  fileName=f.name;
+  document.getElementById('info').textContent='読み込み中…';
+  const text=await f.text();
+  const t0=performance.now();
+  try{ DATA=extract(text); }catch(e){ document.getElementById('info').textContent='読み込みエラー: '+e.message; throw e; }
+  console.log('parse ms', Math.round(performance.now()-t0));
+  document.getElementById('drop').style.display='none';
+  document.getElementById('wrap').style.display='';
+  rebuild();
+}
+
+// ===== 設定パネル =====
+function renderSettings(){
+  const sec=(title,grp)=>`<h3>${title}</h3><div class="grid">`+Object.keys(DEFAULT_PARAMS[grp]).map(k=>
+    `<label>${esc(LABELS[k]||k)}<input data-g="${grp}" data-k="${k}" value="${esc(P[grp][k])}"></label>`).join('')+'</div>';
+  document.getElementById('settingsBody').innerHTML = sec('Space','space')+sec('機器','equip')+
+    `<h3>紐づけ</h3><div class="grid"><label>室のキー<select data-g="option" data-k="roomKey">
+      ${[['number','室番号'],['name','室名'],['guid','要素ID(GlobalId)']].map(([v,l])=>`<option value="${v}"${P.option.roomKey===v?' selected':''}>${l}</option>`).join('')}
+    </select></label><label>区切り文字<input data-g="option" data-k="delim" value="${esc(P.option.delim)}"></label></div>`;
+}
+document.getElementById('btnSettings').onclick=()=>{ renderSettings(); document.getElementById('settings').classList.toggle('open'); };
+document.getElementById('btnApply').onclick=()=>{
+  document.querySelectorAll('#settings [data-g]').forEach(el=>{ P[el.dataset.g][el.dataset.k]=el.value; });
+  localStorage.setItem(LS_KEY, JSON.stringify(P)); rebuild();
+};
+document.getElementById('btnReset').onclick=()=>{ localStorage.removeItem(LS_KEY); P=structuredClone(DEFAULT_PARAMS); renderSettings(); rebuild(); };
+
+// ===== 入力 =====
+document.getElementById('file').onchange=e=>{ if(e.target.files[0]) openFile(e.target.files[0]); };
+const drop=document.getElementById('drop');
+document.addEventListener('dragover',e=>{ e.preventDefault(); drop.classList.add('over'); });
+document.addEventListener('dragleave',()=>drop.classList.remove('over'));
+document.addEventListener('drop',e=>{ e.preventDefault(); drop.classList.remove('over'); const f=e.dataTransfer.files[0]; if(f) openFile(f); });
+['fStorey','fKyo','fNg','fText'].forEach(id=>document.getElementById(id).addEventListener('input',render));
+</script>
+</body>
+</html>
