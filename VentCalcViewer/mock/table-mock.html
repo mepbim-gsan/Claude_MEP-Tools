@@ -48,8 +48,8 @@ tr.pseudo td{color:#555}
 </head>
 <body>
 <header>
-  <h1>換気計算ビューア <span class="ver">表モック v0.1</span></h1>
-  <input type="file" id="file" accept=".ifc">
+  <h1>換気計算ビューア <span class="ver">表モック v0.2</span></h1>
+  <input type="file" id="file" accept=".ifc" multiple>
   <label>階 <select id="fStorey"><option value="">すべて</option></select></label>
   <label><input type="checkbox" id="fKyo"> 居室のみ</label>
   <label><input type="checkbox" id="fNg"> NG・未入力のみ</label>
@@ -64,7 +64,7 @@ tr.pseudo td{color:#555}
   <div style="margin-top:8px"><button id="btnApply">反映</button> <button id="btnReset">初期値に戻す</button></div>
 </div>
 
-<div id="drop">IFC ファイルをドロップ、または上の「ファイルを選択」から開く</div>
+<div id="drop">IFC ファイル（複数可：建築＋設備）をドロップ、または上の「ファイルを選択」から開く</div>
 <div id="info"></div>
 <div class="wrap" id="wrap" style="display:none">
 <table id="tbl">
@@ -200,16 +200,16 @@ const AIR_CLASS = [ // 系統タイプ名 → 区分
 ];
 function airClass(sysType){ for(const r of AIR_CLASS) if(r.re.test(sysType||'')) return r.cls; return null; }
 
-function extract(text){
+function extract(text, file){
   const M = new StepModel(text);
   // 単位
   let lenF = 1, hasFlowUnit = false;
-  for(const id of M.ids('IFCSIUNIT')){
-    const a=M.args(id);
-    if(a[1]&&a[1].enum==='LENGTHUNIT'){ lenF = a[2]&&a[2].enum==='MILLI'?0.001:a[2]&&a[2].enum==='CENTI'?0.01:1; }
-    if(a[1]&&a[1].enum==='VOLUMETRICFLOWRATEUNIT') hasFlowUnit = true;
+  const PREFIX = {MILLI:0.001,CENTI:0.01,DECI:0.1,KILO:1000};
+  for(const ua of M.ids('IFCUNITASSIGNMENT')) for(const r of M.args(ua)[0]||[]){
+    const a=M.args(r.ref); if(!a) continue; const ut=a[1]&&a[1].enum;
+    if(M.type(r.ref)==='IFCSIUNIT' && ut==='LENGTHUNIT') lenF = PREFIX[a[2]&&a[2].enum]||1;
+    if(ut==='VOLUMETRICFLOWRATEUNIT') hasFlowUnit = true;
   }
-  if(M.ids('IFCDERIVEDUNIT').some(id=>{const a=M.args(id);return a[1]&&a[1].enum==='VOLUMETRICFLOWRATEUNIT';})) hasFlowUnit = true;
   const conv = v=>{
     if(v==null) return null;
     if(typeof v!=='object') return v;
@@ -267,7 +267,7 @@ function extract(text){
   // 室
   const spaces = M.ids('IFCSPACE').map(id=>{
     const a=M.args(id);
-    return {id, guid:a[0], number:a[2]||'', name:a[7]||'', storey:storeyOf.get(id)||'', props:props.get(id)||new Map()};
+    return {id:file+'#'+id, guid:a[0], number:a[2]||'', name:a[7]||'', storey:storeyOf.get(id)||'', props:props.get(id)||new Map(), file};
   });
   // 機器（換気関連）
   const equips = [];
@@ -277,10 +277,10 @@ function extract(text){
       const objType=a[4]||'', name=a[2]||'';
       const airSys = sys.filter(s=>airClass(s.type));
       if(!airSys.length && !/FAN|送風機|全熱|空調機|換気/.test(objType+name)) continue;
-      equips.push({id, guid:a[0], name, objType, tag:a[7]||'', storey:storeyOf.get(id)||'', props:props.get(id)||new Map(), systems:airSys.length?airSys:sys});
+      equips.push({id:file+'#'+id, file, guid:a[0], name, objType, tag:a[7]||'', storey:storeyOf.get(id)||'', props:props.get(id)||new Map(), systems:airSys.length?airSys:sys});
     }
   }
-  return {spaces, equips, storeyElev, counts:{spaces:spaces.length, equips:equips.length, lenF, hasFlowUnit}};
+  return {file, spaces, equips, storeyElev, lenF};
 }
 
 // ===== 計算 =====
@@ -339,17 +339,17 @@ function buildRows(data){
       if(!r.sys) r.sys = [...new Set(le.flatMap(e=>e.systems.map(sysLabel)))].join(', ');
       rows.push(r);
     }
-    const orphan = eqs.filter(e=>!e.target.length || e.target.every(k=>!byKey.has(k)));
-    return {rows, pseudo:false, orphan:orphan.length, eqCount:eqs.length};
   }
-  // 室が無い場合: 機器ごとの仮行
-  for(const e of eqs){
+  // 対象室の無い機器（室が無いモデルでは全機器）: 機器ごとの仮行
+  const byKey = new Map(); for(const s of data.spaces) byKey.set(String(roomKeyOf(s)), s);
+  const orphan = eqs.filter(e=>!e.target.length || e.target.every(k=>!byKey.has(k)));
+  for(const e of orphan){
     const r = {pseudo:true, storey:e.storey, room:e.target.join(P.option.delim)||(e.place?'設置: '+e.place:''), sys:[...new Set(e.systems.map(sysLabel))].join(', '), equips:e.no+'（'+e.typeName+'）', note:e.flowSrc==='typename'?'風量はタイプ名から':''};
     for(const c of e.cls){ if(c==='OA'||c==='EA'||c==='RA') r[c]=(r[c]||0)+(e.flow||0); }
     if(!e.cls.some(c=>c!=='SA') && e.flow!=null && e.cls.includes('SA')) r.note=(r.note?r.note+' / ':'')+'給気 '+e.flow+' m3/h';
     rows.push(r);
   }
-  return {rows, pseudo:true, orphan:0, eqCount:eqs.length};
+  return {rows, pseudo:!data.spaces.length, orphan:orphan.length, eqCount:eqs.length};
 }
 
 // ===== 表示 =====
@@ -378,7 +378,7 @@ function render(){
   const order = s=>DATA.storeyElev.get(s)??1e9;
   const rows = RESULT.rows.filter(r=>(!fs||r.storey===fs)&&(!fk||r.kyo)&&(!fn||r.judge==='NG'||r.judge==='未入力')
     &&(!ft||((r.room||'')+' '+(r.equips||'')+' '+(r.sys||'')).toLowerCase().includes(ft)))
-    .sort((a,b)=>order(a.storey)-order(b.storey)||String(a.room||'').localeCompare(String(b.room||''),'ja')||String(a.sys||'').localeCompare(String(b.sys||''),'ja'));
+    .sort((a,b)=>(a.pseudo?1:0)-(b.pseudo?1:0)||order(a.storey)-order(b.storey)||String(a.room||'').localeCompare(String(b.room||''),'ja')||String(a.sys||'').localeCompare(String(b.sys||''),'ja'));
   const html = rows.map(r=>{
     const tds = COLS.map(([k,d,calc,opt])=>{
       let v=r[k];
@@ -395,10 +395,9 @@ function render(){
 }
 
 function showInfo(fileName){
-  const c=DATA.counts, msgs=[];
-  msgs.push(`<b>${esc(fileName)}</b> ｜ 室(IfcSpace) ${c.spaces} ｜ 換気関連機器 ${RESULT.eqCount} ｜ 長さ単位 ${c.lenF===0.001?'mm':c.lenF===1?'m':c.lenF}`);
+  const msgs = DATA.parts.map(d=>`<b>${esc(d.file)}</b> ｜ 室(IfcSpace) ${d.spaces.length} ｜ 換気関連機器 ${d.equips.length} ｜ 長さ単位 ${d.lenF===0.001?'mm':d.lenF===1?'m':d.lenF}`);
   if(RESULT.pseudo) msgs.push('<span class="warn">IfcSpace が無いため、機器ごとの仮行で表示しています（室の列は空欄。外気・排気・還気は機器の系統区分で振り分け）</span>');
-  else if(RESULT.orphan) msgs.push(`<span class="warn">対象室が未設定、または一致する室が無い機器: ${RESULT.orphan} 台</span>`);
+  else if(RESULT.orphan) msgs.push(`<span class="warn">対象室が未設定、または一致する室が無い機器: ${RESULT.orphan} 台（表の末尾に機器ごとの仮行で表示）</span>`);
   document.getElementById('info').innerHTML = msgs.join('<br>');
 }
 
@@ -408,16 +407,17 @@ function refreshStoreys(){
   sel.innerHTML='<option value="">すべて</option>'+st.map(s=>`<option${s===cur?' selected':''}>${esc(s)}</option>`).join('');
 }
 
-let fileName='';
-function rebuild(){ if(!DATA) return; RESULT=buildRows(DATA); refreshStoreys(); showInfo(fileName); render(); }
+function rebuild(){ if(!DATA) return; RESULT=buildRows(DATA); refreshStoreys(); showInfo(); render(); }
 
-async function openFile(f){
-  fileName=f.name;
+async function openFiles(files){
   document.getElementById('info').textContent='読み込み中…';
-  const text=await f.text();
-  const t0=performance.now();
-  try{ DATA=extract(text); }catch(e){ document.getElementById('info').textContent='読み込みエラー: '+e.message; throw e; }
-  console.log('parse ms', Math.round(performance.now()-t0));
+  const parts=[];
+  for(const f of files){
+    try{ parts.push(extract(await f.text(), f.name)); }
+    catch(e){ document.getElementById('info').textContent=f.name+' 読み込みエラー: '+e.message; throw e; }
+  }
+  const storeyElev=new Map(); parts.forEach(d=>d.storeyElev.forEach((v,k)=>{ if(!storeyElev.has(k)) storeyElev.set(k,v); }));
+  DATA={parts, storeyElev, spaces:parts.flatMap(d=>d.spaces), equips:parts.flatMap(d=>d.equips)};
   document.getElementById('drop').style.display='none';
   document.getElementById('wrap').style.display='';
   rebuild();
@@ -440,11 +440,11 @@ document.getElementById('btnApply').onclick=()=>{
 document.getElementById('btnReset').onclick=()=>{ localStorage.removeItem(LS_KEY); P=structuredClone(DEFAULT_PARAMS); renderSettings(); rebuild(); };
 
 // ===== 入力 =====
-document.getElementById('file').onchange=e=>{ if(e.target.files[0]) openFile(e.target.files[0]); };
+document.getElementById('file').onchange=e=>{ if(e.target.files.length) openFiles([...e.target.files]); };
 const drop=document.getElementById('drop');
 document.addEventListener('dragover',e=>{ e.preventDefault(); drop.classList.add('over'); });
 document.addEventListener('dragleave',()=>drop.classList.remove('over'));
-document.addEventListener('drop',e=>{ e.preventDefault(); drop.classList.remove('over'); const f=e.dataTransfer.files[0]; if(f) openFile(f); });
+document.addEventListener('drop',e=>{ e.preventDefault(); drop.classList.remove('over'); if(e.dataTransfer.files.length) openFiles([...e.dataTransfer.files]); });
 ['fStorey','fKyo','fNg','fText'].forEach(id=>document.getElementById(id).addEventListener('input',render));
 </script>
 </body>
