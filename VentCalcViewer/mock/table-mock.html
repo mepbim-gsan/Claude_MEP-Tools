@@ -33,7 +33,7 @@ td.fz{z-index:3}
 thead th.fz{z-index:8}
 td.sel{box-shadow:inset 0 0 0 999px rgba(74,144,217,.28)}
 td.fz2.sel{box-shadow:inset -2px 0 0 var(--line),inset 0 0 0 999px rgba(74,144,217,.28)}
-#status{position:fixed;left:0;right:0;bottom:0;padding:5px 14px;background:#f4f6f8;border-top:1px solid #ccc;font-size:12px;display:flex;gap:18px;z-index:30}
+#status{position:fixed;left:0;right:0;bottom:0;padding:5px 14px;background:#f4f6f8;border-top:1px solid #ccc;font-size:12px;display:flex;justify-content:flex-end;gap:18px;z-index:30}
 #status b{font-weight:600}
 #notes{margin:0 12px 40px;color:#444;font-size:11px;line-height:1.7}
 thead tr:nth-child(1) th{top:0;height:24px}
@@ -60,7 +60,7 @@ tr.pseudo td{color:#555}
 </head>
 <body>
 <header>
-  <h1>換気計算ビューア <span class="ver">表モック v0.3</span></h1>
+  <h1>換気計算ビューア <span class="ver">表モック v0.3.1</span></h1>
   <input type="file" id="file" accept=".ifc" multiple>
   <label>階 <select id="fStorey"><option value="">すべて</option></select></label>
   <label><input type="checkbox" id="fKyo"> 居室のみ</label>
@@ -499,8 +499,8 @@ function paintSel(){
   if(!cells.length){ statusEl.textContent='セルを選択すると合計を表示'; return; }
   const f=v=>v.toLocaleString('ja-JP',{maximumFractionDigits:2});
   const sum=nums.reduce((a,b)=>a+b,0);
-  statusEl.innerHTML=`<span>選択 <b>${cells.length}</b> セル</span><span>数値 <b>${nums.length}</b></span>`+
-    (nums.length?`<span>合計 <b>${f(sum)}</b></span><span>平均 <b>${f(sum/nums.length)}</b></span><span>最大 <b>${f(Math.max(...nums))}</b></span><span>最小 <b>${f(Math.min(...nums))}</b></span>`:'');
+  statusEl.innerHTML=(nums.length?`<span>平均: <b>${f(sum/nums.length)}</b></span>`:'')+`<span>データの個数: <b>${cells.length}</b></span>`+
+    (nums.length?`<span>数値の個数: <b>${nums.length}</b></span><span>最小値: <b>${f(Math.min(...nums))}</b></span><span>最大値: <b>${f(Math.max(...nums))}</b></span><span>合計: <b>${f(sum)}</b></span>`:'');
 }
 tbody.addEventListener('mousedown',e=>{
   const td=e.target.closest('td'); if(!td||e.button!==0) return;
