@@ -20,10 +20,22 @@ button:hover{background:#f0f0f0}
 #drop.over{background:#eef6ff;border-color:#4a90d9}
 #info{padding:6px 12px;color:#444}
 #info .warn{background:var(--warn);padding:4px 8px;border-radius:4px;display:inline-block;margin:2px 0}
-.wrap{overflow:auto;margin:0 12px 12px;border:1px solid var(--line);max-height:calc(100vh - 150px)}
-table{border-collapse:collapse;white-space:nowrap}
-th,td{border:1px solid var(--line);padding:3px 6px}
-thead th{background:var(--head);font-weight:normal;text-align:left;vertical-align:top;position:sticky;z-index:5}
+.wrap{overflow:auto;margin:0 12px 12px;border:1px solid var(--line);max-height:calc(100vh - 190px)}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed;white-space:nowrap;border-left:1px solid var(--line);border-top:1px solid var(--line)}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:3px 6px;overflow:hidden;text-overflow:ellipsis}
+thead th{background:var(--head);font-weight:normal;text-align:left;vertical-align:top;position:sticky;z-index:5;white-space:normal}
+th .rz{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:2}
+th .rz:hover,th .rz.on{background:#4a90d9;opacity:.5}
+td{background:#fff;user-select:none}
+.fz{position:sticky}
+.fz0{left:var(--l0)}.fz1{left:var(--l1)}.fz2{left:var(--l2);box-shadow:inset -2px 0 0 var(--line)}
+td.fz{z-index:3}
+thead th.fz{z-index:8}
+td.sel{box-shadow:inset 0 0 0 999px rgba(74,144,217,.28)}
+td.fz2.sel{box-shadow:inset -2px 0 0 var(--line),inset 0 0 0 999px rgba(74,144,217,.28)}
+#status{position:fixed;left:0;right:0;bottom:0;padding:5px 14px;background:#f4f6f8;border-top:1px solid #ccc;font-size:12px;display:flex;gap:18px;z-index:30}
+#status b{font-weight:600}
+#notes{margin:0 12px 40px;color:#444;font-size:11px;line-height:1.7}
 thead tr:nth-child(1) th{top:0;height:24px}
 thead tr:nth-child(2) th{top:24px;height:24px}
 thead tr:nth-child(3) th{top:48px}
@@ -48,7 +60,7 @@ tr.pseudo td{color:#555}
 </head>
 <body>
 <header>
-  <h1>換気計算ビューア <span class="ver">表モック v0.2</span></h1>
+  <h1>換気計算ビューア <span class="ver">表モック v0.3</span></h1>
   <input type="file" id="file" accept=".ifc" multiple>
   <label>階 <select id="fStorey"><option value="">すべて</option></select></label>
   <label><input type="checkbox" id="fKyo"> 居室のみ</label>
@@ -99,16 +111,22 @@ tr.pseudo td{color:#555}
   <th>フード<br>別定数 NF<br>(-)</th><th>理論<br>排ガス量 K<br>(m3/kWh)</th><th>燃料<br>消費量 Q<br>(kW)</th><th>有効換気量<br>V=NF·K·Q<br>(m3/h)</th>
   <th>床面積<br>As<br>(㎡)</th><th>天井高<br>hs<br>(m)</th><th>換気回数<br>ns<br>(回/h)</th><th>有効換気量<br>V=ns·As·hs<br>(m3/h)</th>
   <th>有効換気量(*4)<br>V=14Af<br>(m3/h)</th>
-  <th>換気回数<br>n<br>(回/h)</th><th>換気量<br>V=n·V1<br>(m3/h)</th>
+  <th>換気回数<br>n<br>(回/h)</th><th>換気量(*7)<br>V=n·V1<br>(m3/h)</th>
   <th>人員密度<br>np<br>(人/㎡)</th><th>人員数<br>Np<br>(人)</th><th>1人あたり<br>外気量 Qp<br>(m3/人·h)</th><th>単位面積<br>外気量 Qf<br>(m3/h·㎡)</th><th>有効換気量<br>V(*5)<br>(m3/h)</th>
   <th>発生熱量<br>(顕熱) Hs<br>(kW)</th><th>温度差<br>ΔT<br>(K)</th><th>有効換気量<br>V(*6)<br>(m3/h)</th>
-  <th>(m3/h)</th><th>(m3/h)</th><th></th>
+  <th>MAX(*1〜*7)<br>(m3/h)</th><th>(m3/h)</th><th></th>
   <th>換気<br>種別</th><th>外気<br>(m3/h)</th><th>排気<br>(m3/h)</th><th>還気<br>(m3/h)</th>
 </tr>
 </thead>
 <tbody id="tbody"></tbody>
 </table>
 </div>
+<div id="notes" style="display:none">
+(*1) 居室の換気（建築基準法施行令 第20条の2）　(*2) 火気使用室の換気（同 第20条の3）　(*3) シックハウス対策の換気（同 第20条の8）　(*4) 駐車場の換気（駐車場法施行令 第12条）<br>
+(*5) 単位必要外気量 V = Np·Qp + Qf·Af（仮）　(*6) 発生熱除去 V = 3600·Hs / (1.2 × 1.006 × ΔT)（仮）　(*7) 換気回数 V = n·V1<br>
+最大有効換気量 = MAX(*1〜*7)。判定は 設計換気量 ≧ 最大有効換気量 で OK。列の境界をドラッグで幅変更（ダブルクリックで初期幅）。セルはドラッグ／Shift・Ctrl+クリックで選択し、下部に合計を表示（Ctrl+C でコピー）。
+</div>
+<div id="status">セルを選択すると合計を表示</div>
 
 <script>
 'use strict';
@@ -380,9 +398,9 @@ function render(){
     &&(!ft||((r.room||'')+' '+(r.equips||'')+' '+(r.sys||'')).toLowerCase().includes(ft)))
     .sort((a,b)=>(a.pseudo?1:0)-(b.pseudo?1:0)||order(a.storey)-order(b.storey)||String(a.room||'').localeCompare(String(b.room||''),'ja')||String(a.sys||'').localeCompare(String(b.sys||''),'ja'));
   const html = rows.map(r=>{
-    const tds = COLS.map(([k,d,calc,opt])=>{
+    const tds = COLS.map(([k,d,calc,opt],ci)=>{
       let v=r[k];
-      if(d==='t') return `<td>${esc(v??'')}</td>`;
+      if(d==='t') return `<td${ci<FROZEN?` class="fz fz${ci}"`:''} title="${esc(v??'')}">${esc(v??'')}</td>`;
       if(d==='kyo') return `<td class="c">${r.pseudo?'':v?'○':''}</td>`;
       if(d==='judge') return `<td class="${v==='OK'?'ok':v==='NG'?'ng':v?'miss':''}">${esc(v||'')}</td>`;
       if(opt==='kit' && r.kitchenSep) return `<td class="c">別紙</td>`;
@@ -392,6 +410,7 @@ function render(){
     return `<tr class="${r.pseudo?'pseudo':''}">${tds}</tr>`;
   }).join('');
   document.getElementById('tbody').innerHTML = html || `<tr><td colspan="${COLS.length}">該当なし</td></tr>`;
+  clearSel();
 }
 
 function showInfo(fileName){
@@ -420,8 +439,88 @@ async function openFiles(files){
   DATA={parts, storeyElev, spaces:parts.flatMap(d=>d.spaces), equips:parts.flatMap(d=>d.equips)};
   document.getElementById('drop').style.display='none';
   document.getElementById('wrap').style.display='';
+  document.getElementById('notes').style.display='';
   rebuild();
 }
+
+
+// ===== 列幅・列固定 =====
+const FROZEN = 3;
+const DEF_W = {sys:150, storey:50, room:160, kyo:38, equips:280, note:160, kind:50, judge:52, Vmax:84};
+const W_KEY = 'ventcalc-mock-widths';
+let widths = (()=>{ try{ return JSON.parse(localStorage.getItem(W_KEY))||{}; }catch(e){ return {}; } })();
+const wOf = k=>widths[k] || DEF_W[k] || 66;
+const tbl = document.getElementById('tbl');
+tbl.insertAdjacentHTML('afterbegin','<colgroup>'+COLS.map(()=>'<col>').join('')+'</colgroup>');
+(function mapHeader(){
+  const rows=[...tbl.tHead.rows], grid=[];
+  rows.forEach((tr,r)=>{ grid[r]=grid[r]||[]; let c=0;
+    for(const th of tr.cells){ while(grid[r][c]) c++;
+      for(let i=0;i<th.rowSpan;i++){ grid[r+i]=grid[r+i]||[]; for(let j=0;j<th.colSpan;j++) grid[r+i][c+j]=th; }
+      c+=th.colSpan; } });
+  grid[rows.length-1].forEach((th,c)=>{
+    if(th.colSpan!==1) return;
+    th.dataset.c=c; th.insertAdjacentHTML('beforeend','<span class="rz"></span>');
+    if(c<FROZEN) th.classList.add('fz','fz'+c);
+  });
+})();
+function applyWidths(){
+  const cols=tbl.querySelectorAll('col'); let x=0, total=0;
+  COLS.forEach(([k],i)=>{ const w=wOf(k); cols[i].style.width=w+'px'; if(i<FROZEN){ tbl.style.setProperty('--l'+i, x+'px'); x+=w; } total+=w; });
+  tbl.style.width=total+'px';
+}
+applyWidths();
+let drag=null;
+tbl.tHead.addEventListener('mousedown',e=>{
+  if(!e.target.classList.contains('rz')) return;
+  const c=+e.target.parentElement.dataset.c; e.preventDefault();
+  drag={k:COLS[c][0], x:e.clientX, w:wOf(COLS[c][0]), el:e.target}; e.target.classList.add('on');
+});
+tbl.tHead.addEventListener('dblclick',e=>{
+  if(!e.target.classList.contains('rz')) return;
+  delete widths[COLS[+e.target.parentElement.dataset.c][0]]; saveW(); applyWidths();
+});
+document.addEventListener('mousemove',e=>{ if(!drag) return; widths[drag.k]=Math.max(28, drag.w+e.clientX-drag.x); applyWidths(); });
+document.addEventListener('mouseup',()=>{ if(!drag) return; drag.el.classList.remove('on'); drag=null; saveW(); });
+function saveW(){ try{ localStorage.setItem(W_KEY, JSON.stringify(widths)); }catch(e){} }
+
+// ===== セル選択・合計 =====
+const tbody=document.getElementById('tbody'), statusEl=document.getElementById('status');
+let ranges=[], anchor=null, selecting=false;
+const posOf=td=>({r:td.parentElement.sectionRowIndex, c:td.cellIndex});
+function clearSel(){ ranges=[]; anchor=null; paintSel(); }
+function inRanges(r,c){ return ranges.some(g=>r>=Math.min(g.r0,g.r1)&&r<=Math.max(g.r0,g.r1)&&c>=Math.min(g.c0,g.c1)&&c<=Math.max(g.c0,g.c1)); }
+function selectedCells(){ const out=[]; [...tbody.rows].forEach((tr,r)=>[...tr.cells].forEach((td,c)=>{ if(inRanges(r,c)) out.push(td); })); return out; }
+function paintSel(){
+  tbody.querySelectorAll('td.sel').forEach(td=>td.classList.remove('sel'));
+  const cells=ranges.length?selectedCells():[];
+  cells.forEach(td=>td.classList.add('sel'));
+  const nums=cells.map(td=>td.textContent.replace(/,/g,'').trim()).filter(t=>/^-?\d+(\.\d+)?$/.test(t)).map(Number);
+  if(!cells.length){ statusEl.textContent='セルを選択すると合計を表示'; return; }
+  const f=v=>v.toLocaleString('ja-JP',{maximumFractionDigits:2});
+  const sum=nums.reduce((a,b)=>a+b,0);
+  statusEl.innerHTML=`<span>選択 <b>${cells.length}</b> セル</span><span>数値 <b>${nums.length}</b></span>`+
+    (nums.length?`<span>合計 <b>${f(sum)}</b></span><span>平均 <b>${f(sum/nums.length)}</b></span><span>最大 <b>${f(Math.max(...nums))}</b></span><span>最小 <b>${f(Math.min(...nums))}</b></span>`:'');
+}
+tbody.addEventListener('mousedown',e=>{
+  const td=e.target.closest('td'); if(!td||e.button!==0) return;
+  const p=posOf(td);
+  if(e.shiftKey && anchor){ const g=ranges[ranges.length-1]||{}; g.r0=anchor.r; g.c0=anchor.c; g.r1=p.r; g.c1=p.c; if(!ranges.length) ranges.push(g); }
+  else { if(!(e.ctrlKey||e.metaKey)) ranges=[]; anchor=p; ranges.push({r0:p.r,c0:p.c,r1:p.r,c1:p.c}); }
+  selecting=true; paintSel(); e.preventDefault();
+});
+tbody.addEventListener('mouseover',e=>{
+  if(!selecting) return; const td=e.target.closest('td'); if(!td) return;
+  const p=posOf(td), g=ranges[ranges.length-1]; if(g.r1===p.r&&g.c1===p.c) return; g.r1=p.r; g.c1=p.c; paintSel();
+});
+document.addEventListener('mouseup',()=>{ selecting=false; });
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape') clearSel();
+  if((e.ctrlKey||e.metaKey)&&e.key==='c'&&ranges.length&&!window.getSelection().toString()){
+    const lines=[...tbody.rows].map((tr,r)=>[...tr.cells].filter((td,c)=>inRanges(r,c)).map(td=>td.textContent)).filter(a=>a.length).map(a=>a.join('\t'));
+    navigator.clipboard?.writeText(lines.join('\n')).catch(()=>{}); e.preventDefault();
+  }
+});
 
 // ===== 設定パネル =====
 function renderSettings(){
